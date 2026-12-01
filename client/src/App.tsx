@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, createContext, useContext, useRef } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { getSocket } from './services/socket';
-import type { AppState, RoomState, RoundConfig, ScoreChange, RankingEntry } from './types';
+import type { AppState, RoomState, RoundConfig, ScoreChange, RankingEntry, RoundHighlights, Award, Reaction } from './types';
 import LandingPage from './pages/LandingPage';
 import JoinPage from './pages/JoinPage';
 import PlayerPage from './pages/PlayerPage';
@@ -30,6 +30,12 @@ interface GameContextType {
   flashExpired: boolean;
   trustPhase: 'answer' | 'confirm' | 'hint' | 'revote';
   trustHint: string;
+  highlights: RoundHighlights | null;
+  awards: Award[];
+  reactions: Reaction[];
+  react: (emoji: string) => void;
+  /** Um único botão para o host: faz a próxima ação certa para a fase atual. */
+  hostAdvance: () => void;
   setViewMode: (mode: AppState['viewMode']) => void;
   setRoomCode: (code: string | null) => void;
   setPlayerInfo: (name: string, avatar: string) => void;
@@ -98,6 +104,10 @@ export default function App() {
   const [flashExpired, setFlashExpired] = useState(false);
   const [trustPhase, setTrustPhase] = useState<'answer' | 'confirm' | 'hint' | 'revote'>('answer');
   const [trustHint, setTrustHint] = useState('');
+  const [highlights, setHighlights] = useState<RoundHighlights | null>(null);
+  const [awards, setAwards] = useState<Award[]>([]);
+  const [reactions, setReactions] = useState<Reaction[]>([]);
+  const reactionKey = useRef(0);
 
   const playerIdRef = useRef<string | null>(null);
 
@@ -107,6 +117,8 @@ export default function App() {
 
   // ── Auto-Reconnect using Saved Session ──
   useEffect(() => {
+    // A TV (inclusive o modo apresentação) cuida da própria sessão
+    if (window.location.hash.includes('/tv')) return;
     const savedToken = localStorage.getItem('night_slides_session_token');
     if (!savedToken) return;
 
@@ -159,6 +171,8 @@ export default function App() {
         setConsensusVotes([]);
         setTrustPhase('answer');
         setTrustHint('');
+        setHighlights(null);
+        setAwards([]);
       }
       if (phase === 'countdown') {
         setCountdown(3);
@@ -197,6 +211,7 @@ export default function App() {
       setScoreChanges([]);
       setRoundAnswers([]);
       setFlashExpired(false);
+      setHighlights(null);
     });
 
     socket.on('game:timer', (time) => {
@@ -278,6 +293,20 @@ export default function App() {
       setTrustHint(hint);
     });
 
+    socket.on('game:highlights', (h) => {
+      setHighlights(h);
+    });
+
+    socket.on('game:awards', (a) => {
+      setAwards(a);
+    });
+
+    socket.on('game:reaction', (r) => {
+      const key = ++reactionKey.current;
+      setReactions(list => [...list.slice(-24), { ...r, key, x: 8 + Math.random() * 84 }]);
+      setTimeout(() => setReactions(list => list.filter(x => x.key !== key)), 3200);
+    });
+
     socket.on('error', (message) => {
       console.error('Server error:', message);
     });
@@ -304,6 +333,9 @@ export default function App() {
       socket.off('game:consensusReveal');
       socket.off('game:trustPhase');
       socket.off('game:trustHint');
+      socket.off('game:highlights');
+      socket.off('game:awards');
+      socket.off('game:reaction');
       socket.off('error');
     };
   }, []);
@@ -491,6 +523,30 @@ export default function App() {
     socket.emit('game:trustAdvance', state.roomCode || undefined);
   }, [state.roomCode]);
 
+  const react = useCallback((emoji: string) => {
+    getSocket().emit('player:react', emoji);
+  }, []);
+
+  const hostAdvance = useCallback(() => {
+    const socket = getSocket();
+    const code = state.roomCode || undefined;
+    const phase = room?.phase;
+    const round = room && room.currentRound >= 0 ? room.rounds[room.currentRound] : null;
+    switch (phase) {
+      case 'waiting': socket.emit('game:start', code); break;
+      case 'roundIntro': socket.emit('game:startRound', code); break;
+      case 'playing':
+        if (round?.type === 'consensus' && consensusPhase === 'reveal') socket.emit('game:consensusRestart', code);
+        else if (round?.type === 'trust' && trustPhase !== 'answer') socket.emit('game:trustAdvance', code);
+        else socket.emit('game:revealAnswer', code);
+        break;
+      case 'reveal':
+      case 'scoring': socket.emit('game:showRanking', code); break;
+      case 'ranking': socket.emit('game:nextRound', code); break;
+      default: break; // countdown, prank e gameOver andam sozinhos
+    }
+  }, [state.roomCode, room, consensusPhase, trustPhase]);
+
   const submitAnswerAction = useCallback((answer: string) => {
     const socket = getSocket();
     if (answerRegistered) return;
@@ -536,6 +592,11 @@ export default function App() {
     flashExpired,
     trustPhase,
     trustHint,
+    highlights,
+    awards,
+    reactions,
+    react,
+    hostAdvance,
     setViewMode,
     setRoomCode,
     setPlayerInfo,

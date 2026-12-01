@@ -2,6 +2,12 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useGame } from '../App';
 import { getSocket } from '../services/socket';
+import RoundImage from '../components/RoundImage';
+import { MapPicker } from '../components/WorldMap';
+import { ReactionBar } from '../components/Reactions';
+import { Explanation, TeamBadge, AwardsGrid, MapReveal, TeamBars, DuelResult } from '../components/RevealExtras';
+import { formatKm } from '../components/geo';
+import { BET_STAKES } from '../types';
 
 // ─── Pinch-to-Zoom + Pan Image ────────────────────────────
 function ZoomableImage({ src, alt }: { src: string; alt: string }) {
@@ -92,7 +98,10 @@ export default function PlayerPage() {
     consensusPhase, consensusVotes, flashExpired,
     trustPhase, trustHint,
     setMyAnswer, setAnswerRegistered,
+    highlights, awards, react,
   } = useGame();
+  const [stake, setStake] = useState<number>(100);
+  const me = room?.players.find(p => p.id === state.playerId);
 
   const [showWaiting, setShowWaiting] = useState(true);
   const [challengeTarget, setChallengeTarget] = useState<string | null>(null);
@@ -126,7 +135,8 @@ export default function PlayerPage() {
         <motion.h2 initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
           className="font-display text-3xl font-bold text-white mb-2">Você entrou!</motion.h2>
         <motion.p initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.2 }}
-          className="text-white/50 text-lg mb-4">{state.playerName}</motion.p>
+          className="text-white/50 text-lg mb-3">{state.playerName}</motion.p>
+        <div className="mb-4"><TeamBadge team={me?.team} /></div>
         <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.4 }}
           className="glass rounded-2xl px-6 py-3">
           <p className="text-white/40 text-sm">Sala</p>
@@ -136,7 +146,7 @@ export default function PlayerPage() {
           className="mt-8 flex items-center gap-2 text-white/40">
           <motion.div animate={{ rotate: 360 }} transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
             className="w-5 h-5 border-2 border-white/20 border-t-neon-blue rounded-full" />
-          Aguardando o host iniciar...
+          Olhe para a TV, o jogo começa já já...
         </motion.div>
         {room && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.8 }}
@@ -153,6 +163,31 @@ export default function PlayerPage() {
             </div>
           </motion.div>
         )}
+        <ReactionBar onReact={react} />
+      </motion.div>
+    );
+  }
+
+  // ── Introdução da rodada ──
+  if (room?.phase === 'roundIntro' && currentRound) {
+    const ds = currentRound.duelists || [];
+    const iAmDuelist = ds.some(d => d.id === state.playerId);
+    return (
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+        className="w-full h-full flex flex-col items-center justify-center p-6 pb-20 text-center gap-3">
+        {currentRound.stage && <span className="font-display text-xs tracking-widest text-neon-orange">{currentRound.stage}</span>}
+        <p className="font-display text-white/40">RODADA {String(room.currentRound + 1).padStart(2, '0')}</p>
+        <h2 className="font-display text-3xl font-bold gradient-text">{currentRound.title.replace(/^[^\p{L}\p{N}]+/u, '')}</h2>
+        {currentRound.rules && <p className="text-white/70 glass rounded-2xl p-4">{currentRound.rules}</p>}
+        {currentRound.type === 'teams' && <TeamBadge team={me?.team} />}
+        {currentRound.type === 'duel' && ds.length >= 2 && (
+          <p className={`font-display font-bold text-lg ${iAmDuelist ? 'text-neon-pink' : 'text-white/80'}`}>
+            {iAmDuelist ? '⚔️ VOCÊ ESTÁ NO DUELO!' : `${ds[0].avatar} ${ds[0].name} vs ${ds[1].avatar} ${ds[1].name}`}
+          </p>
+        )}
+        {(currentRound.multiplier ?? 1) > 1 && <p className="font-display text-neon-yellow font-bold">{currentRound.multiplier}× PONTOS</p>}
+        <p className="text-white/40 text-sm mt-2">Olhe para a TV 👀</p>
+        <ReactionBar onReact={react} />
       </motion.div>
     );
   }
@@ -184,6 +219,11 @@ export default function PlayerPage() {
     const isFlash = currentRound.type === 'flash';
     const isConsensus = currentRound.type === 'consensus';
     const isTrust = currentRound.type === 'trust';
+    const isMap = currentRound.type === 'map';
+    const isBet = currentRound.type === 'bet';
+    const isDuel = currentRound.type === 'duel';
+    const duelists = currentRound.duelists || [];
+    const iAmDuelist = !isDuel || duelists.length < 2 || duelists.some(d => d.id === state.playerId);
     const multiplier = currentRound.multiplier || 1;
 
     return (
@@ -205,6 +245,7 @@ export default function PlayerPage() {
                 🔥 {myStreak}x streak
               </motion.span>
             )}
+            {currentRound.type === 'teams' && <TeamBadge team={me?.team} small />}
             {multiplier > 1 && (
               <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }}
                 className="font-display text-lg font-bold text-neon-yellow bg-neon-yellow/10 px-3 py-1 rounded-full">
@@ -214,7 +255,7 @@ export default function PlayerPage() {
             <motion.div animate={timeRemaining <= 5 ? { scale: [1, 1.1, 1] } : {}}
               transition={{ duration: 0.5, repeat: timeRemaining <= 5 ? Infinity : 0 }}
               className={`font-display text-3xl font-bold ${timeRemaining <= 5 ? 'text-neon-pink' : 'text-white'}`}>
-              {timeRemaining}s
+              {Math.max(0, timeRemaining)}s
             </motion.div>
           </div>
         </div>
@@ -229,18 +270,15 @@ export default function PlayerPage() {
         {!isIntruder && (
           <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
             className="w-full aspect-video rounded-2xl overflow-hidden mb-4 relative">
-            {isFlash && flashExpired ? (
-              <div className="w-full h-full bg-black flex items-center justify-center">
-                <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-                  className="text-white/30 text-lg font-display">Imagem oculta!</motion.p>
-              </div>
+            {(isFlash && flashExpired) || currentRound.type === 'zoom' ? (
+              <RoundImage round={currentRound} timeRemaining={timeRemaining} hidden={isFlash && flashExpired} />
             ) : (
               <ZoomableImage src={currentRound.image} alt="Round" />
             )}
             <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent pointer-events-none" />
             <div className="absolute bottom-2 right-2 pointer-events-none">
               <span className="text-white/30 text-xs bg-black/40 px-2 py-1 rounded-lg">
-                {isFlash ? 'Memorize!' : 'Pinça/arraste para zoom'}
+                {isFlash ? 'Memorize!' : currentRound.type === 'zoom' ? 'A foto vai abrindo...' : 'Pinça/arraste para zoom'}
               </span>
             </div>
           </motion.div>
@@ -275,21 +313,62 @@ export default function PlayerPage() {
         )}
 
         {/* Options Grid */}
-        {!isPrank && !isIntruder && !isConsensus && !isTrust && currentRound.options && (
+        {/* Mapa */}
+        {isMap && (
+          <div className="mb-4">
+            <p className="font-display text-center text-white/60 mb-2 text-sm">Toque no mapa, dê zoom se quiser e confirme:</p>
+            <MapPicker disabled={answerRegistered} onConfirm={(p) => submitAnswer(`${p.lat.toFixed(4)},${p.lon.toFixed(4)}`)} />
+          </div>
+        )}
+
+        {/* Aposta: escolha o valor */}
+        {isBet && !answerRegistered && (
+          <div className="mb-3">
+            <p className="font-display text-center text-white/60 mb-2 text-sm">1) Quanto você aposta? (você tem {me?.score ?? 0} pts)</p>
+            <div className="grid grid-cols-4 gap-2">
+              {[...BET_STAKES, 0].map(v => (
+                <button key={v} onClick={() => setStake(v)}
+                  className={`py-3 rounded-xl font-display font-bold ${stake === v ? 'bg-neon-yellow text-black' : 'glass text-white'}`}>
+                  {v === 0 ? 'ALL-IN' : v}
+                </button>
+              ))}
+            </div>
+            <p className="font-display text-center text-white/60 mt-3 text-sm">2) Agora a resposta:</p>
+          </div>
+        )}
+
+        {/* Duelo: a plateia aposta em quem vence */}
+        {isDuel && !iAmDuelist && (
+          <>
+            <p className="font-display text-center text-white/70 mb-3">⚔️ Quem vence o duelo (acerta mais rápido)?</p>
+            <div className="grid grid-cols-2 gap-3 mb-4">
+              {duelists.map(d => (
+                <motion.button key={d.id} whileTap={!answerRegistered ? { scale: 0.95 } : {}}
+                  onClick={() => !answerRegistered && submitAnswer(d.name)} disabled={answerRegistered}
+                  className={`py-6 rounded-2xl font-display font-bold text-lg flex flex-col items-center gap-1 transition-all
+                    ${myAnswer === d.name ? 'bg-neon-pink/30 ring-2 ring-neon-pink' : 'glass'} ${answerRegistered && myAnswer !== d.name ? 'opacity-40' : ''}`}>
+                  <span className="text-4xl">{d.avatar}</span>{d.name}
+                </motion.button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {!isPrank && !isIntruder && !isConsensus && !isTrust && !isMap && iAmDuelist && currentRound.options && (
           <>
             <p className="font-display text-center text-white/60 mb-3">
               {isTrueFalse ? 'Responda:' : isFlash ? 'O que você viu?' : 'Escolha a opção:'}
             </p>
             <div className="grid grid-cols-2 gap-3 mb-4">
               {currentRound.options.map((option, idx) => {
-                const isSelected = myAnswer === option.label;
+                const isSelected = myAnswer?.split('::')[0] === option.label;
                 return (
                   <motion.button key={option.label}
                     initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
                     transition={{ delay: idx * 0.1 }}
                     whileHover={!answerRegistered ? { scale: 1.03 } : {}}
                     whileTap={!answerRegistered ? { scale: 0.97 } : {}}
-                    onClick={() => !answerRegistered && submitAnswer(option.label)}
+                    onClick={() => !answerRegistered && submitAnswer(isBet ? `${option.label}::${stake}` : option.label)}
                     disabled={answerRegistered}
                     className={`${isTrueFalse ? 'py-6' : 'py-4'} px-3 rounded-2xl font-display font-bold ${isTrueFalse ? 'text-xl' : 'text-base'}
                       flex items-center justify-center gap-2 transition-all duration-300
@@ -550,14 +629,27 @@ export default function PlayerPage() {
 
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-        className="w-full h-full flex flex-col items-center justify-center p-6">
+        className="w-full h-full flex flex-col items-center justify-center p-6 pb-20 overflow-y-auto">
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }}
           className="text-white/50 text-lg mb-4 font-display">A resposta era...</motion.p>
         <motion.div initial={{ scale: 0, rotate: -180 }} animate={{ scale: 1, rotate: 0 }}
           transition={{ type: 'spring', stiffness: 200, damping: 15 }}
           className="text-7xl mb-4">{correctFlag}</motion.div>
         <motion.h2 initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.3 }}
-          className="font-display text-4xl font-bold text-white mb-6">{correctAnswer}</motion.h2>
+          className="font-display text-4xl font-bold text-white mb-4">{correctAnswer}</motion.h2>
+        {highlights?.map && (() => {
+          const mine = highlights.map!.guesses.find(g => g.playerId === state.playerId);
+          return (
+            <div className="w-full mb-3">
+              <MapReveal h={highlights} tv={false} meId={state.playerId} />
+              <p className="text-center font-display mt-2 text-white/80">
+                {mine ? <>Seu palpite: <b className="text-neon-yellow">{formatKm(mine.km)}</b> do alvo · {highlights.map!.guesses.findIndex(g => g.playerId === state.playerId) + 1}º mais perto</> : 'Você não marcou palpite'}
+              </p>
+            </div>
+          );
+        })()}
+        {highlights?.teams && <div className="w-full mb-3"><TeamBars h={highlights} tv={false} /></div>}
+        {highlights?.duel && <div className="mb-3"><DuelResult h={highlights} tv={false} /></div>}
         {myScoreChange && (
           <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.5, type: 'spring' }}
             className={`text-center py-4 px-8 rounded-2xl ${
@@ -572,6 +664,8 @@ export default function PlayerPage() {
             <p className="text-white/50 text-sm mt-1">Total: {myScoreChange.total}</p>
           </motion.div>
         )}
+        <div className="mt-4 w-full"><Explanation round={currentRound} tv={false} /></div>
+        <ReactionBar onReact={react} />
       </motion.div>
     );
   }
@@ -720,7 +814,8 @@ export default function PlayerPage() {
         </AnimatePresence>
 
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1 }}
-          className="mt-8 text-white/30 text-sm">Aguardando próxima rodada...</motion.p>
+          className="mt-8 mb-16 text-white/30 text-sm">Aguardando próxima rodada...</motion.p>
+        <ReactionBar onReact={react} />
       </motion.div>
     );
   }
@@ -781,6 +876,8 @@ export default function PlayerPage() {
             <p className="font-display text-2xl font-bold text-neon-yellow mt-2">{myFinalRank.score} pontos</p>
           </motion.div>
         )}
+        {awards.length > 0 && <div className="mt-6 w-full max-w-sm"><AwardsGrid awards={awards} tv={false} /></div>}
+        <ReactionBar onReact={react} />
       </motion.div>
     );
   }

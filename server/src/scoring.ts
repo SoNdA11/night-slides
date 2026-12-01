@@ -34,3 +34,37 @@ export function calculateSpeedScore(
 
   return (base + streakBonus) * multiplier;
 }
+
+// ─── Mapa (palpite por clique) ─────────────────────────────
+const EARTH_RADIUS_KM = 6371;
+
+export function haversineKm(aLat: number, aLon: number, bLat: number, bLon: number): number {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(bLat - aLat);
+  const dLon = toRad(bLon - aLon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Palpite "lat,lon" → coordenadas válidas, ou null. */
+export function parseLatLon(answer: string | null): { lat: number; lon: number } | null {
+  if (!answer) return null;
+  const [a, b] = answer.split(',').map(Number);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  if (a < -90 || a > 90 || b < -180 || b > 180) return null;
+  return { lat: a, lon: b };
+}
+
+/**
+ * Pontos por distância, no espírito do GeoGuessr (decai exponencialmente):
+ * 0 km → 600, 500 km → ~430, 1500 km → ~220, 4000 km → ~40.
+ * (Teto um pouco acima da rodada de velocidade, porque o mapa é mais difícil.)
+ * Final = pontos × multiplicador.
+ */
+export function mapScore(km: number, multiplier: number = 1): number {
+  const base = Math.round(600 * Math.exp(-km / 1500));
+  return base * multiplier;
+}
+
+/** Até onde um palpite no mapa conta como "acerto" (sequência, estatísticas). */
+export const MAP_HIT_KM = 750;

@@ -20,8 +20,11 @@ import {
   reconnectPlayerBySessionToken,
   cleanInactiveRooms,
   touchRoom,
+  publicRound,
+  pickDuelists,
+  computeAwards,
 } from './rooms';
-import { ServerToClientEvents, ClientToServerEvents, RoundConfig, RoomState } from './types';
+import { ServerToClientEvents, ClientToServerEvents, RoomState, REACTIONS } from './types';
 import { sanitizeRoomState } from './roomSanitizer';
 import { canTransition } from './gameStateMachine';
 
@@ -229,6 +232,7 @@ function handleRoundEnd(roomCode: string, version: number) {
   io.to(roomCode).emit('game:roundEnd', result.answers);
   const round = room.rounds[room.currentRound];
   io.to(roomCode).emit('game:reveal', round.correctAnswer || '', round.correctFlag || '');
+  if (result.highlights) io.to(roomCode).emit('game:highlights', result.highlights);
   emitRoomState(roomCode);
 
   // Challenge execution results: Challenged player MUST get answer correct!
@@ -257,7 +261,10 @@ function handleRoundEnd(roomCode: string, version: number) {
     }
   }
 
-  schedulePhaseTransition(roomCode, 3000, version, () => {
+  // rodadas com mapa/gráfico ficam mais tempo na revelação
+  const revealMs = ['map', 'teams', 'duel', 'bet'].includes(round.type) ? 9000 : 5000;
+
+  schedulePhaseTransition(roomCode, revealMs, version, () => {
     const r = getRoom(roomCode);
     if (!r || r.phase !== 'reveal') return;
     r.phase = 'scoring';
@@ -266,7 +273,7 @@ function handleRoundEnd(roomCode: string, version: number) {
     emitRoomState(roomCode);
   });
 
-  schedulePhaseTransition(roomCode, 6000, version, () => {
+  schedulePhaseTransition(roomCode, revealMs + 4000, version, () => {
     const r = getRoom(roomCode);
     if (!r || r.phase !== 'scoring') return;
     r.phase = 'ranking';
@@ -295,8 +302,11 @@ function doRoundIntro(roomCode: string) {
   io.to(roomCode).emit('game:phaseChange', 'roundIntro');
 
   const currentRound = room.rounds[room.currentRound];
-  const { correctAnswer, correctFlag, ...safeRoundIntro } = currentRound;
-  io.to(roomCode).emit('game:roundIntro', safeRoundIntro as RoundConfig, room.currentRound);
+  if (currentRound.type === 'duel') {
+    // os 2 primeiros do ranking no momento da introdução
+    currentRound.duelists = pickDuelists(room);
+  }
+  io.to(roomCode).emit('game:roundIntro', publicRound(currentRound), room.currentRound);
   emitRoomState(roomCode);
 }
 
@@ -324,8 +334,7 @@ function doCountdownAndStart(roomCode: string) {
       const result = startRound(roomCode);
       if (result) {
         io.to(roomCode).emit('game:phaseChange', 'playing');
-        const { correctAnswer, correctFlag, ...safeRound } = result.round;
-        io.to(roomCode).emit('game:roundStart', safeRound as RoundConfig, result.round.timeLimit);
+        io.to(roomCode).emit('game:roundStart', publicRound(result.round), result.round.timeLimit);
         emitRoomState(roomCode);
         startRoundTimer(roomCode);
       }
@@ -345,17 +354,23 @@ function emitGameOver(roomCode: string, room: any) {
     .sort((a: any, b: any) => b.score - a.score)
     .map((p: any, i: number) => ({
       position: i + 1,
+      playerId: p.id,
       name: p.name,
       avatar: p.avatar,
       score: p.score,
     }));
 
   io.to(roomCode).emit('game:phaseChange', 'gameOver');
+  io.to(roomCode).emit('game:awards', computeAwards(room));
   io.to(roomCode).emit('game:gameOver', champion, ranking);
   emitRoomState(roomCode);
 }
 
 // ─── Socket Handlers ───────────────────────────────────────
+// O host pode ficar fora por bastante tempo (celular bloqueado, palestra entre as
+// rodadas de aquecimento). Antes eram 30 s, o que apagava a sala no meio da noite.
+const HOST_GRACE_MS = 45 * 60 * 1000;
+
 const usedChallenges = new Map<string, Set<string>>(); // roomCode -> Set of challengerIds who used challenge
 
 io.on('connection', (socket) => {
@@ -463,8 +478,7 @@ io.on('connection', (socket) => {
         socket.emit('game:timer', rec.room.timeRemaining);
         const currentRoundConfig = rec.room.rounds[rec.room.currentRound];
         if (currentRoundConfig) {
-          const { correctAnswer, correctFlag, ...safeRound } = currentRoundConfig;
-          socket.emit('game:roundStart', safeRound as RoundConfig, rec.room.timeRemaining);
+          socket.emit('game:roundStart', publicRound(currentRoundConfig), rec.room.timeRemaining);
         }
       }
       if (rec.room.phase === 'countdown') {
@@ -531,7 +545,7 @@ io.on('connection', (socket) => {
         const sourceRound = futureRounds.length > 0
           ? futureRounds[Math.floor(Math.random() * futureRounds.length)]
           : room.rounds[room.currentRound];
-        const challengeRound: RoundConfig = {
+        const challengeRound: RoomState['rounds'][number] = {
           id: 999,
           type: 'guess',
           title: '⚔️ DUELO DECISIVO!',
@@ -604,6 +618,20 @@ io.on('connection', (socket) => {
     console.log('[game:revealAnswer] Received game:revealAnswer for room:', codeFromClient, 'matched room:', room?.code);
     if (!room || room.phase !== 'playing') return;
     const round = room.rounds[room.currentRound];
+    if (round.type === 'consensus' && room._consensusPhase === 'revote') {
+      // segunda votação: o host encerra mesmo que alguém não tenha votado
+      const version = bumpPhaseVersion(room.code);
+      handleRoundEnd(room.code, version);
+      return;
+    }
+    if (round.type === 'trust' && room._trustPhase === 'answer') {
+      // host pula direto para "tem certeza?" sem esperar o cronômetro
+      clearRoundTimer(room.code);
+      room._trustPhase = 'confirm';
+      io.to(room.code).emit('game:trustPhase', 'confirm');
+      emitRoomState(room.code);
+      return;
+    }
     if (round.type === 'consensus') {
       // For consensus: reveal votes, don't end round
       const voteCounts = new Map<string, number>();
@@ -714,13 +742,30 @@ io.on('connection', (socket) => {
 
     const room = getRoom(roomCode);
     if (room && room.phase === 'playing') {
-      const allAnswered = room.players.length > 0 && room.players.every(p => p.answer !== null);
+      const active = room.players.filter(p => p.connected);
+      const allAnswered = active.length > 0 && active.every(p => p.answer !== null);
       if (allAnswered) {
         doReveal(roomCode);
       } else {
         emitRoomState(roomCode);
       }
     }
+  });
+
+  // ── Reações em emoji (celular → TV) ──
+  let lastReactionAt = 0;
+  socket.on('player:react', (emoji) => {
+    const roomCode = playerRoomCode || (socket as any).playerRoomCode;
+    const pid = playerId || (socket as any).playerId;
+    if (!roomCode || !pid || isHost) return;
+    if (!(REACTIONS as readonly string[]).includes(emoji)) return;
+    const now = Date.now();
+    if (now - lastReactionAt < 700) return; // anti-spam
+    lastReactionAt = now;
+    const room = getRoom(roomCode);
+    const player = room?.players.find(p => p.id === pid);
+    if (!room || !player) return;
+    io.to(roomCode).emit('game:reaction', { emoji, avatar: player.avatar, name: player.name });
   });
 
   // ── Challenge System ──
@@ -914,7 +959,7 @@ io.on('connection', (socket) => {
     socket.emit('player:answerRegistered', result.correct);
 
     // Check if all answered
-    const allAnswered = room.players.every(p => p.answer !== null);
+    const allAnswered = room.players.filter(p => p.connected).every(p => p.answer !== null);
     if (allAnswered) {
       // Move to confirm phase - stop timer
       clearRoundTimer(roomCode);
@@ -1055,7 +1100,7 @@ io.on('connection', (socket) => {
               io.to(rCode).emit('error', 'Host desconectado');
             }
           }
-        }, 30000);
+        }, HOST_GRACE_MS);
       } else {
         disconnectPlayer(rCode, pId);
         io.to(rCode).emit('room:playerLeft', pId);
