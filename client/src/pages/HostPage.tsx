@@ -10,6 +10,12 @@ const ROUND_ICONS: Record<string, string> = {
   flash: '👁️',
   trust: '🧠',
   prank: '🌊',
+  consensus: '🗳️',
+  zoom: '🔍',
+  map: '📍',
+  bet: '🎰',
+  teams: '👥',
+  duel: '⚔️',
 };
 
 export default function HostPage() {
@@ -247,6 +253,20 @@ export default function HostPage() {
               onClick={trustAdvance}
               className="py-2 px-6 rounded-2xl font-display font-bold text-base bg-gradient-to-r from-neon-orange to-neon-pink text-white transition-all duration-300">
               {trustPhase === 'confirm' ? '💡 Revelar Pista' : '✅ Encerrar Rodada'}
+            </motion.button>
+          )}
+
+          {isConsensus && consensusPhase === 'revote' && (
+            <motion.button whileTap={{ scale: 0.95 }} onClick={revealAnswer}
+              className="py-2 px-6 rounded-2xl font-display font-bold text-base bg-gradient-to-r from-neon-orange to-neon-pink text-white">
+              ✅ Encerrar votação
+            </motion.button>
+          )}
+
+          {isTrust && trustPhase === 'answer' && (
+            <motion.button whileTap={{ scale: 0.95 }} onClick={revealAnswer}
+              className="py-2 px-6 rounded-2xl font-display font-bold text-base bg-gradient-to-r from-neon-orange to-neon-pink text-white">
+              ⏭️ Ir para "tem certeza?"
             </motion.button>
           )}
 

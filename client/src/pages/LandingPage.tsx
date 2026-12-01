@@ -109,6 +109,19 @@ export default function LandingPage() {
         >
           📺 Modo TV
         </motion.button>
+
+        <motion.button
+          initial={{ x: 50, opacity: 0 }}
+          animate={{ x: 0, opacity: 1 }}
+          transition={{ delay: 1.35 }}
+          whileHover={{ scale: 1.05 }}
+          whileTap={{ scale: 0.95 }}
+          onClick={() => { window.location.hash = '#/tv?host=1'; window.location.reload(); }}
+          className="w-full py-4 px-8 rounded-2xl font-display font-bold text-lg
+            glass text-white glow-purple transition-all duration-300"
+        >
+          🎤 Modo Apresentação (TV + controle no teclado)
+        </motion.button>
       </div>
 
       {/* Footer */}
@@ -118,7 +131,7 @@ export default function LandingPage() {
         transition={{ delay: 1.5 }}
         className="mt-12 text-white/30 text-sm"
       >
-        Descubra os locais. Ganhe pontos. Vença seus amigos.
+        GeoGuessNight · observe, pense, arrisque.
       </motion.p>
     </motion.div>
   );

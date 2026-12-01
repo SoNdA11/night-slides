@@ -22,6 +22,27 @@ Um mini game interativo inspirado no GeoGuessr para apresentações e noites de 
 15. Ao final, aparece o campeão
 ```
 
+## 🌙 GeoGuessNight v2 (dez/2026)
+
+Pensado para uma noite de ~45 min: **palestra (~20 min) + jogo (~25 min)**.
+
+- **20 rodadas**: 5 de **aquecimento** (uma no fim de cada ato da palestra) + 15 do **Grande Jogo**.
+- **Rodadas novas**:
+  - 📍 **Mapa**: toque no mapa-múndi. Pontos por distância, com mapa de todos os palpites na TV
+  - 🔍 **Zoom revelação**: a foto começa colada num detalhe e vai abrindo
+  - 👥 **Batalha de times**: 🔴 × 🔵 com bônus para o time inteiro
+  - 🎰 **Aposta**: 100/300/500/ALL-IN
+  - ⚔️ **Duelo dos líderes**: os 2 primeiros duelam e a plateia aposta em quem vence
+- **Revelação que ensina**: card "🧠 A META" explicando a resposta, gráfico de respostas, % de acerto e o mais rápido.
+- **Reações em emoji** do celular para a TV.
+- **Prêmios no fim**: 🎯 olho de águia, ⚡ dedo mais rápido, 🔥 sequência, 📍 palpite cirúrgico, 🤡 turista perdido.
+- **Entrada atrasada liberada** (até 80 jogadores). Quem chega no meio entra com 0 pontos.
+- **Modo apresentação**: `/#/tv?host=1` cria a sala e a própria TV vira o host. Enter/→/espaço avançam; Shift+R reinicia.
+  O deck reveal.js embute essa página e manda os comandos por `postMessage`. Recarregar a página volta para a mesma sala.
+- O host pode ficar até 45 min desconectado sem a sala ser apagada (antes eram 30 s).
+
+Para editar rodadas: `server/src/rounds.ts`. Créditos das fotos: `client/public/img/CREDITOS.md`.
+
 ## 🛠️ Tecnologias
 
 ### Frontend

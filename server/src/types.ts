@@ -10,6 +10,26 @@ export interface Player {
   streak: number;
   hasShield: boolean;
   sessionToken?: string;
+  team: TeamId;
+  bet: number | null;
+  stats: PlayerStats;
+}
+
+export type TeamId = 'red' | 'blue';
+
+export interface PlayerStats {
+  answered: number;
+  correct: number;
+  bestStreak: number;
+  correctTimeMs: number;   // soma dos tempos das respostas certas
+  closestKm: number | null;
+  farthestKm: number | null;
+  joinedLate: boolean;
+}
+
+export interface LatLon {
+  lat: number;
+  lon: number;
 }
 
 // ─── Scoring ───────────────────────────────────────────────
@@ -30,7 +50,12 @@ export type RoundType =
   | 'trust'
   | 'betting'
   | 'king'
-  | 'multiquestion';
+  | 'multiquestion'
+  | 'zoom'
+  | 'map'
+  | 'bet'
+  | 'teams'
+  | 'duel';
 
 export interface MultiQuestionItem {
   question: string;
@@ -58,6 +83,46 @@ export interface RoundConfig {
   multiplier?: number;
   scoringRule: ScoringRule;
   isPrank?: boolean;
+  /** Etiqueta mostrada na TV: 'AQUECIMENTO' nas rodadas durante a palestra. */
+  stage?: string;
+  /** Explicação da meta, mostrada só na revelação (ensina o público). */
+  explanation?: string;
+  /** Crédito da foto (Wikimedia etc.), mostrado no canto da imagem. */
+  credit?: string;
+  /** zoom: ponto de foco (0..1) e escala inicial; a imagem abre durante a rodada. */
+  zoom?: { x: number; y: number; from: number };
+  /** map: local correto (secreto até a revelação). */
+  target?: LatLon;
+  /** duel: preenchido pelo servidor na introdução da rodada (os 2 primeiros). */
+  duelists?: Array<{ id: string; name: string; avatar: string }>;
+}
+
+export const BET_STAKES = [100, 300, 500] as const;
+export const REACTIONS = ['😂', '🔥', '😱', '👏', '🤡', '🧠', '🇧🇷', '💀'] as const;
+
+export interface RoundHighlights {
+  roundType: RoundType;
+  total: number;              // jogadores conectados na rodada
+  answered: number;
+  correctCount: number;
+  distribution: Array<{ option: string; count: number; correct: boolean }>;
+  fastest: { name: string; avatar: string; seconds: number } | null;
+  map?: {
+    target: LatLon;
+    guesses: Array<{ playerId: string; name: string; avatar: string; lat: number; lon: number; km: number; points: number }>;
+  };
+  teams?: { red: { correct: number; total: number; pct: number }; blue: { correct: number; total: number; pct: number }; winner: TeamId | 'tie' | null; bonus: number };
+  duel?: { winner: { name: string; avatar: string } | null; predictorsRight: number };
+  bets?: Array<{ name: string; avatar: string; stake: number; won: boolean }>;
+}
+
+export interface Award {
+  id: string;
+  icon: string;
+  title: string;
+  name: string;
+  avatar: string;
+  detail: string;
 }
 
 // ─── Game State ────────────────────────────────────────────
@@ -91,6 +156,7 @@ export interface RoomState {
   _trustPhase?: 'answer' | 'confirm' | 'hint' | 'revote';
   _trustConfirmed?: Set<string>;  // playerIds who confirmed (locked)
   _trustSwitched?: Set<string>;   // playerIds who chose to switch
+  _connectedAtStart?: number;
 }
 
 // ─── Score Display ─────────────────────────────────────────
@@ -158,6 +224,9 @@ export interface ServerToClientEvents {
   'game:consensusPhase': (phase: 'vote' | 'reveal' | 'revote') => void;
   'game:trustPhase': (phase: 'answer' | 'confirm' | 'hint' | 'revote') => void;
   'game:trustHint': (hint: string) => void;
+  'game:highlights': (h: RoundHighlights) => void;
+  'game:awards': (awards: Award[]) => void;
+  'game:reaction': (r: { emoji: string; avatar: string; name: string }) => void;
   'error': (message: string) => void;
 }
 
@@ -185,4 +254,5 @@ export interface ClientToServerEvents {
   'game:trustRevote': (answer: string) => void;
   'game:trustAdvance': (roomCode?: string) => void;
   'player:answer': (answer: string) => void;
+  'player:react': (emoji: string) => void;
 }

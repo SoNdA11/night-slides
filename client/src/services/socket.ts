@@ -5,11 +5,8 @@ function getServerUrl(): string {
   if (import.meta.env.VITE_SERVER_URL && import.meta.env.VITE_SERVER_URL.trim() !== '') {
     return import.meta.env.VITE_SERVER_URL;
   }
-  const host = window.location.hostname;
-  const isLocal = host === 'localhost' || host === '127.0.0.1';
-  if (isLocal) {
-    return `http://${host}:3001`;
-  }
+  // Produção: o mesmo servidor entrega a página e o Socket.io.
+  // Desenvolvimento: o Vite faz proxy de /socket.io para a porta 3001 (vite.config.ts).
   return window.location.origin;
 }
 

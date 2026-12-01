@@ -9,6 +9,15 @@ export interface Player {
   connected: boolean;
   streak: number;
   hasShield: boolean;
+  team: TeamId;
+  bet: number | null;
+}
+
+export type TeamId = 'red' | 'blue';
+
+export interface LatLon {
+  lat: number;
+  lon: number;
 }
 
 // ─── Scoring ───────────────────────────────────────────────
@@ -29,7 +38,12 @@ export type RoundType =
   | 'trust'
   | 'betting'
   | 'king'
-  | 'multiquestion';
+  | 'multiquestion'
+  | 'zoom'
+  | 'map'
+  | 'bet'
+  | 'teams'
+  | 'duel';
 
 export interface MultiQuestionItem {
   question: string;
@@ -56,6 +70,49 @@ export interface RoundConfig {
   multiplier?: number;
   scoringRule: ScoringRule;
   isPrank?: boolean;
+  flashDuration?: number;
+  stage?: string;
+  explanation?: string;
+  credit?: string;
+  zoom?: { x: number; y: number; from: number };
+  target?: LatLon;
+  duelists?: Array<{ id: string; name: string; avatar: string }>;
+}
+
+export const BET_STAKES = [100, 300, 500] as const;
+export const REACTIONS = ['😂', '🔥', '😱', '👏', '🤡', '🧠', '🇧🇷', '💀'] as const;
+
+export interface RoundHighlights {
+  roundType: RoundType;
+  total: number;
+  answered: number;
+  correctCount: number;
+  distribution: Array<{ option: string; count: number; correct: boolean }>;
+  fastest: { name: string; avatar: string; seconds: number } | null;
+  map?: {
+    target: LatLon;
+    guesses: Array<{ playerId: string; name: string; avatar: string; lat: number; lon: number; km: number; points: number }>;
+  };
+  teams?: { red: { correct: number; total: number; pct: number }; blue: { correct: number; total: number; pct: number }; winner: TeamId | 'tie' | null; bonus: number };
+  duel?: { winner: { name: string; avatar: string } | null; predictorsRight: number };
+  bets?: Array<{ name: string; avatar: string; stake: number; won: boolean }>;
+}
+
+export interface Award {
+  id: string;
+  icon: string;
+  title: string;
+  name: string;
+  avatar: string;
+  detail: string;
+}
+
+export interface Reaction {
+  key: number;
+  emoji: string;
+  avatar: string;
+  name: string;
+  x: number;
 }
 
 // ─── Game State ────────────────────────────────────────────

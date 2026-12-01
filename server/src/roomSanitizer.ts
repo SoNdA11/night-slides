@@ -14,8 +14,9 @@ export function sanitizeRoomState(room: RoomState, recipientId?: string, isHost:
       const isSelf = recipientId && p.id === recipientId;
       const maskAnswer = !isHost && !isSelf && (room.phase === 'playing' || room.phase === 'countdown' || room.phase === 'roundIntro');
       
+      const { sessionToken, ...pub } = p;
       return {
-        ...p,
+        ...pub,
         answer: maskAnswer ? (p.answer !== null ? '___SUBMITTED___' : null) : p.answer,
       };
     });
@@ -23,12 +24,8 @@ export function sanitizeRoomState(room: RoomState, recipientId?: string, isHost:
   const hideSecrets = !isHost && (room.phase === 'waiting' || room.phase === 'countdown' || room.phase === 'roundIntro' || room.phase === 'playing');
 
   const sanitizedRounds: RoundConfig[] = room.rounds.map((round, idx) => {
-    if (hideSecrets && idx === room.currentRound) {
-      const { correctAnswer, correctFlag, ...safeRound } = round;
-      return safeRound as RoundConfig;
-    }
-    if (hideSecrets && idx > room.currentRound) {
-      const { correctAnswer, correctFlag, ...safeRound } = round;
+    if (hideSecrets && idx >= room.currentRound) {
+      const { correctAnswer, correctFlag, target, explanation, ...safeRound } = round;
       return safeRound as RoundConfig;
     }
     return round;
