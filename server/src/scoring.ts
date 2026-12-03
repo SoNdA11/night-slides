@@ -68,3 +68,24 @@ export function mapScore(km: number, multiplier: number = 1): number {
 
 /** Até onde um palpite no mapa conta como "acerto" (sequência, estatísticas). */
 export const MAP_HIT_KM = 750;
+
+// ─── Chutômetro (número) ───────────────────────────────────
+/** Acerto = até 10% de distância da resposta. */
+export function estimateHit(value: number, answer: number): boolean {
+  return Math.abs(value - answer) <= Math.abs(answer) * 0.1;
+}
+
+/**
+ * Pontos pelo erro relativo à faixa do controle: na mosca → 600,
+ * errar 5% da faixa → ~400, 15% → ~180, 30% → ~55. Final × multiplicador.
+ */
+export function estimateScore(value: number, answer: number, range: number, multiplier: number = 1): number {
+  const err = range > 0 ? Math.abs(value - answer) / range : 1;
+  return Math.round(600 * Math.exp(-err * 8)) * multiplier;
+}
+
+// ─── Raspadinha ────────────────────────────────────────────
+/** Bônus por raspar pouco: 0% raspado → +400, 50% → +200, 100% → 0. */
+export function scratchBonus(pct: number, multiplier: number = 1): number {
+  return Math.round(400 * (1 - Math.max(0, Math.min(100, pct)) / 100)) * multiplier;
+}

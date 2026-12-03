@@ -318,29 +318,28 @@ function doCountdownAndStart(roomCode: string) {
 
   const version = bumpPhaseVersion(roomCode);
   room.phase = 'countdown';
+  // 3 · 2 · 1 e a rodada começa exatamente 3 s depois (antes havia 1 s parado
+  // no início e um "0" extra no fim, quase 5 s no total).
   io.to(roomCode).emit('game:phaseChange', 'countdown');
+  io.to(roomCode).emit('game:countdown', COUNTDOWN_FROM);
   emitRoomState(roomCode);
-  let count = 3;
 
-  const countdownInterval = setInterval(() => {
-    if (getPhaseVersion(roomCode) !== version) {
-      clearInterval(countdownInterval);
-      return;
-    }
-    io.to(roomCode).emit('game:countdown', count);
-    count--;
-    if (count < 0) {
-      clearInterval(countdownInterval);
-      const result = startRound(roomCode);
-      if (result) {
-        io.to(roomCode).emit('game:phaseChange', 'playing');
-        io.to(roomCode).emit('game:roundStart', publicRound(result.round), result.round.timeLimit);
-        emitRoomState(roomCode);
-        startRoundTimer(roomCode);
-      }
-    }
-  }, 1000);
+  for (let n = COUNTDOWN_FROM - 1; n >= 1; n--) {
+    schedulePhaseTransition(roomCode, (COUNTDOWN_FROM - n) * 1000, version, () => {
+      io.to(roomCode).emit('game:countdown', n);
+    });
+  }
+  schedulePhaseTransition(roomCode, COUNTDOWN_FROM * 1000, version, () => {
+    const result = startRound(roomCode);
+    if (!result) return;
+    io.to(roomCode).emit('game:phaseChange', 'playing');
+    io.to(roomCode).emit('game:roundStart', publicRound(result.round), result.round.timeLimit, 0);
+    emitRoomState(roomCode);
+    startRoundTimer(roomCode);
+  });
 }
+
+const COUNTDOWN_FROM = 3;
 
 // ─── Game Over ─────────────────────────────────────────────
 function emitGameOver(roomCode: string, room: any) {
@@ -478,7 +477,8 @@ io.on('connection', (socket) => {
         socket.emit('game:timer', rec.room.timeRemaining);
         const currentRoundConfig = rec.room.rounds[rec.room.currentRound];
         if (currentRoundConfig) {
-          socket.emit('game:roundStart', publicRound(currentRoundConfig), rec.room.timeRemaining);
+          const elapsedMs = rec.room.roundStartedAt ? Date.now() - rec.room.roundStartedAt : 0;
+          socket.emit('game:roundStart', publicRound(currentRoundConfig), currentRoundConfig.timeLimit, elapsedMs);
         }
       }
       if (rec.room.phase === 'countdown') {

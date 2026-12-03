@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useGame } from '../App';
 
-const AVATARS = ['🌍', '🎮', '🚀', '🎯', '🔥', '⚡', '🌟', '💎', '🎪', '🏆', '🎨', '🎵'];
+import { AVATARS } from '../types';
 
 function getRoomFromHash(): string | null {
   const hash = window.location.hash;
@@ -14,7 +14,7 @@ export default function JoinPage() {
   const { joinRoom, setViewMode } = useGame();
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
-  const [selectedAvatar, setSelectedAvatar] = useState('🌍');
+  const [selectedAvatar, setSelectedAvatar] = useState<string>(() => AVATARS[Math.floor(Math.random() * AVATARS.length)]);
   const [step, setStep] = useState<'code' | 'profile'>('code');
   const [error, setError] = useState('');
 
@@ -137,7 +137,7 @@ export default function JoinPage() {
                   whileHover={{ scale: 1.2 }}
                   whileTap={{ scale: 0.9 }}
                   onClick={() => setSelectedAvatar(avatar)}
-                  className={`w-12 h-12 rounded-xl text-2xl flex items-center justify-center
+                  className={`w-12 h-12 rounded-xl text-3xl flex items-center justify-center
                     transition-all duration-200 ${
                       selectedAvatar === avatar
                         ? 'bg-neon-blue/30 ring-2 ring-neon-blue glow-blue'

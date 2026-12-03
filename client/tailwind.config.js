@@ -4,8 +4,8 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ['"Fredoka"', 'sans-serif'],
-        body: ['"Inter"', 'sans-serif'],
+        display: ['"Fredoka"', '"Noto Color Emoji"', 'sans-serif'],
+        body: ['"Inter"', '"Noto Color Emoji"', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'monospace'],
       },
       colors: {

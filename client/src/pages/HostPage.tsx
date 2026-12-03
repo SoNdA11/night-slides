@@ -2,6 +2,10 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useGame } from '../App';
 import QRCode from 'qrcode';
+import RoundImage from '../components/RoundImage';
+import TimerRing from '../components/TimerRing';
+import { Countdown, GoFlash } from '../components/Fx';
+import { answerLabel } from '../components/Estimate';
 
 const ROUND_ICONS: Record<string, string> = {
   guess: '🌍',
@@ -16,6 +20,9 @@ const ROUND_ICONS: Record<string, string> = {
   bet: '🎰',
   teams: '👥',
   duel: '⚔️',
+  blur: '👓',
+  scratch: '🪙',
+  estimate: '📏',
 };
 
 export default function HostPage() {
@@ -24,7 +31,7 @@ export default function HostPage() {
     scoreChanges, ranking, champion,
     startGame, startRoundNow, nextRound, revealAnswer, showRanking, restartGame,
     roundIntroIndex, consensusRestart, consensusPhase,
-    trustPhase, trustAdvance,
+    trustPhase, trustAdvance, flashExpired,
   } = useGame();
 
   const [lanIp, setLanIp] = useState<string | null>(null);
@@ -149,17 +156,7 @@ export default function HostPage() {
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
         className="w-full h-full flex flex-col items-center justify-center">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={`countdown-${countdown}`}
-            initial={{ scale: 3, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.3, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 200, damping: 15 }}
-            className="text-[12rem] font-display font-bold gradient-text">
-            {countdown > 0 ? countdown : 'GO!'}
-          </motion.div>
-        </AnimatePresence>
+        <Countdown count={countdown} size="phone" />
       </motion.div>
     );
   }
@@ -176,6 +173,7 @@ export default function HostPage() {
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
         className="w-full h-full flex flex-col items-center p-6 overflow-y-auto">
+        <GoFlash tv={false} />
         <motion.div initial={{ y: -30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="text-center mb-2">
           <p className="font-display text-lg text-white/40">ROUND</p>
           <p className="font-display text-6xl font-bold text-white">{String(room.currentRound + 1).padStart(2, '0')}</p>
@@ -198,35 +196,18 @@ export default function HostPage() {
         ) : (
           <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
             className="w-full max-w-4xl aspect-video rounded-3xl overflow-hidden mb-4 relative">
-            {isFlash && timeRemaining <= 0 ? (
-              <div className="w-full h-full bg-black flex items-center justify-center">
-                <p className="text-white/30 text-xl font-display">Imagem oculta!</p>
-              </div>
-            ) : (
-              <>
-                <img src={currentRound.image} alt="Round" className="w-full h-full object-cover" />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-              </>
-            )}
+            {/* mesmo componente da TV e do celular: zoom, desfoque e flash funcionam aqui também */}
+            <RoundImage round={currentRound} hidden={isFlash && flashExpired} />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent pointer-events-none" />
             <div className="absolute bottom-4 right-4">
-              <motion.div
-                animate={timeRemaining <= 5 ? { scale: [1, 1.2, 1] } : {}}
-                transition={{ duration: 0.5, repeat: timeRemaining <= 5 ? Infinity : 0 }}
-                className={`font-display text-5xl font-bold ${timeRemaining <= 5 ? 'text-neon-pink' : 'text-white'} drop-shadow-lg`}>
-                {timeRemaining}s
-              </motion.div>
+              <TimerRing size={88} seconds={timeRemaining} paused={isTrust && trustPhase !== 'answer'} />
             </div>
           </motion.div>
         )}
 
         {isIntruder && (
           <div className="mb-4">
-            <motion.div
-              animate={timeRemaining <= 5 ? { scale: [1, 1.2, 1] } : {}}
-              transition={{ duration: 0.5, repeat: timeRemaining <= 5 ? Infinity : 0 }}
-              className={`font-display text-5xl font-bold ${timeRemaining <= 5 ? 'text-neon-pink' : 'text-white'}`}>
-              {timeRemaining}s
-            </motion.div>
+            <TimerRing size={88} seconds={timeRemaining} />
           </div>
         )}
 
@@ -296,7 +277,7 @@ export default function HostPage() {
           className="text-[8rem] mb-4">{currentRound?.correctFlag}</motion.div>
 
         <motion.h2 initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.3 }}
-          className="font-display text-6xl font-bold text-white mb-8">{currentRound?.correctAnswer}</motion.h2>
+          className="font-display text-6xl font-bold text-white mb-8">{currentRound ? answerLabel(currentRound) : ''}</motion.h2>
 
         {scoreChanges.length > 0 && (
           <motion.div initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.5 }}
@@ -389,7 +370,7 @@ export default function HostPage() {
           className="text-cyan-300 text-2xl mb-6 font-display relative z-10">Última chance de virar o jogo!</motion.p>
         <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.6 }}
           className="w-full max-w-2xl aspect-video rounded-3xl overflow-hidden relative z-10 shadow-2xl mb-6">
-          <img src="/img/prank-underwater.png" alt="Final Round" className="w-full h-full object-cover" />
+          <img src="/img/prank-underwater.webp" alt="Final Round" className="w-full h-full object-cover" />
         </motion.div>
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.8 }}
           className="text-white/80 text-xl font-display relative z-10 text-center">

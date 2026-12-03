@@ -13,7 +13,8 @@
 }
 
 body {
-  font-family: 'Inter', sans-serif;
+  /* Noto Color Emoji: emojis e bandeiras iguais em todo aparelho (o Windows mostra bandeira como letras) */
+  font-family: 'Inter', 'Noto Color Emoji', sans-serif;
   background: #0A0A1A;
   color: #ffffff;
   overflow: hidden;
@@ -24,7 +25,7 @@ body {
 }
 
 .font-display {
-  font-family: 'Fredoka', sans-serif;
+  font-family: 'Fredoka', 'Noto Color Emoji', sans-serif;
 }
 
 /* Scrollbar styling */
@@ -69,11 +70,80 @@ body {
   background-clip: text;
 }
 
-/* Animated background */
+/* Animated background: gradiente + manchas de luz que flutuam */
 .bg-animated {
+  position: relative;
+  /* clip (e não hidden): as manchas passam da borda e, com hidden, o navegador
+     ainda rola a tela de lado ao focar um campo (página deslocada no celular) */
+  overflow: clip;
   background: linear-gradient(-45deg, #0A0A1A, #12122A, #1A1A3E, #0A0A1A);
   background-size: 400% 400%;
   animation: gradientShift 15s ease infinite;
+}
+.bg-animated::before,
+.bg-animated::after {
+  content: '';
+  position: absolute;
+  width: 60vmax;
+  height: 60vmax;
+  border-radius: 50%;
+  filter: blur(90px);
+  opacity: 0.22;
+  pointer-events: none;
+  z-index: 0;
+}
+.bg-animated::before {
+  background: radial-gradient(circle, #8338EC 0%, transparent 65%);
+  top: -20vmax;
+  left: -15vmax;
+  animation: blobA 22s ease-in-out infinite alternate;
+}
+.bg-animated::after {
+  background: radial-gradient(circle, #3A86FF 0%, transparent 65%);
+  bottom: -25vmax;
+  right: -15vmax;
+  animation: blobB 26s ease-in-out infinite alternate;
+}
+.bg-animated > * { position: relative; z-index: 1; }
+@keyframes blobA { to { transform: translate(18vmax, 12vmax) scale(1.15); } }
+@keyframes blobB { to { transform: translate(-16vmax, -10vmax) scale(1.2); } }
+
+/* carregando imagem */
+.shimmer {
+  background: linear-gradient(100deg, rgba(255,255,255,0.03) 30%, rgba(255,255,255,0.10) 50%, rgba(255,255,255,0.03) 70%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+/* cronômetro nos últimos segundos */
+@keyframes heartbeat { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.12); } }
+.animate-heartbeat { animation: heartbeat 1s ease-in-out infinite; }
+
+/* tremidinha do erro */
+@keyframes shakeX { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
+.animate-shake-x { animation: shakeX 0.5s ease-in-out; }
+
+/* botões de resposta: brilho que passa */
+.btn-answer { position: relative; overflow: hidden; }
+.btn-answer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,0.18) 50%, transparent 65%);
+  transform: translateX(-120%);
+  transition: transform 0.6s;
+}
+.btn-answer:active::after, .btn-answer:hover::after { transform: translateX(120%); }
+
+/* slider do chutômetro */
+.range-neon { -webkit-appearance: none; appearance: none; height: 12px; border-radius: 999px; outline: none; }
+.range-neon::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 34px; height: 34px; border-radius: 50%;
+  background: #fff; border: 4px solid #FFD60A; box-shadow: 0 0 18px rgba(255,214,10,0.7); cursor: grab;
+}
+.range-neon::-moz-range-thumb {
+  width: 30px; height: 30px; border-radius: 50%; background: #fff; border: 4px solid #FFD60A; cursor: grab;
 }
 
 @keyframes gradientShift {

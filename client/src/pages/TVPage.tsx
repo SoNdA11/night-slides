@@ -6,6 +6,10 @@ import { getSocket } from '../services/socket';
 import RoundImage from '../components/RoundImage';
 import { ReactionLayer } from '../components/Reactions';
 import { RoundStats, AnswerBars, Explanation, MapReveal, TeamBars, DuelResult, BetList, AwardsGrid } from '../components/RevealExtras';
+import TimerRing from '../components/TimerRing';
+import { Emoji, Countdown, GoFlash, Confetti, preloadEmoji } from '../components/Fx';
+import { EstimateReveal, answerLabel } from '../components/Estimate';
+import { sfx, toggleMute, isMuted } from '../services/sfx';
 
 const ROUND_ICONS: Record<string, string> = {
   guess: '🌍',
@@ -20,6 +24,9 @@ const ROUND_ICONS: Record<string, string> = {
   bet: '🎰',
   teams: '👥',
   duel: '⚔️',
+  blur: '👓',
+  scratch: '🪙',
+  estimate: '📏',
 };
 
 /** Tira o emoji do início do título (o gradiente do texto transforma emoji em mancha). */
@@ -49,6 +56,29 @@ export default function TVPage() {
   const hostMode = hashParam('host') === '1';
   const advanceRef = useRef(hostAdvance);
   advanceRef.current = hostAdvance;
+  const [muted, setMuted] = useState(isMuted());
+  useEffect(() => { preloadEmoji([...Object.values(ROUND_ICONS), '🤔', '🪙']); }, []);
+
+  // ── Sons da TV ──
+  const playerCount = room?.players.length ?? 0;
+  const prevPlayers = useRef(playerCount);
+  useEffect(() => {
+    if (room?.phase === 'waiting' && playerCount > prevPlayers.current) sfx.join();
+    prevPlayers.current = playerCount;
+  }, [playerCount, room?.phase]);
+
+  const answered = room?.phase === 'playing' ? room.players.filter(p => p.answer !== null).length : 0;
+  const prevAnswered = useRef(answered);
+  useEffect(() => {
+    if (answered > prevAnswered.current) sfx.pop();
+    prevAnswered.current = answered;
+  }, [answered]);
+
+  useEffect(() => {
+    if (room?.phase === 'reveal') sfx.reveal();
+    if (room?.phase === 'gameOver') sfx.fanfare();
+    if (room?.phase === 'ranking') sfx.whoosh();
+  }, [room?.phase]);
 
   useEffect(() => {
     fetch('/api/network')
@@ -93,11 +123,13 @@ export default function TVPage() {
     const onKey = (e: KeyboardEvent) => {
       if (['Enter', ' ', 'ArrowRight', 'PageDown', 'n', 'N'].includes(e.key)) { e.preventDefault(); advanceRef.current(); }
       if (e.key === 'R' && e.shiftKey) restartGame();
+      if (e.key === 'm' || e.key === 'M') setMuted(toggleMute());
     };
     const onMsg = (e: MessageEvent) => {
       if (e.source !== window.parent || !e.data || e.data.type !== 'geoguessnight') return;
       if (e.data.cmd === 'advance') advanceRef.current();
       if (e.data.cmd === 'restart') restartGame();
+      if (e.data.cmd === 'mute') setMuted(toggleMute());
       if (e.data.cmd === 'newRoom') {
         try { localStorage.removeItem(TV_HOST_TOKEN); } catch { /* sem armazenamento */ }
         window.location.reload();
@@ -150,7 +182,7 @@ export default function TVPage() {
       <ReactionLayer reactions={reactions} />
       {hostMode && room && (
         <div className="fixed top-3 right-4 z-50 text-white/30 text-sm font-mono">
-          {room.code} · {room.players.filter(p => p.connected).length} 📱
+          {room.code} · {room.players.filter(p => p.connected).length} 📱{muted ? ' · 🔇 (M)' : ''}
         </div>
       )}
     </motion.div>
@@ -218,7 +250,7 @@ export default function TVPage() {
             {players.map((p, idx) => (
               <motion.div key={p.id} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: Math.min(idx, 10) * 0.05 }}
                 className={`glass rounded-2xl px-4 py-2 flex items-center gap-2 ${p.connected ? '' : 'opacity-40'}`}>
-                <span className="text-3xl">{p.avatar}</span>
+                <Emoji e={p.avatar} size={40} />
                 <span className="font-display font-bold text-xl text-white">{p.name}</span>
                 <span className="text-xs">{p.team === 'red' ? '🔴' : '🔵'}</span>
               </motion.div>
@@ -239,7 +271,9 @@ export default function TVPage() {
           {stageTag}
           <p className="text-white/40 text-3xl font-display">RODADA {String(roundIntroIndex + 1).padStart(2, '0')} / {room.rounds.length}</p>
         </div>
-        <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring' }} className="text-[10rem] mb-2">{icon}</motion.div>
+        <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring' }} className="mb-2">
+          <Emoji e={icon} size={190} />
+        </motion.div>
         <h1 className="font-display text-7xl font-bold gradient-text mb-3 text-center">{plainTitle(currentRound.title)}</h1>
         <p className="text-white/60 text-3xl mb-8 font-display">{currentRound.subtitle}</p>
         {currentRound.type === 'duel' && ds.length >= 2 && (
@@ -247,7 +281,7 @@ export default function TVPage() {
             {ds.map((d, i) => (
               <motion.div key={d.id} initial={{ x: i === 0 ? -80 : 80, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.3, type: 'spring' }}
                 className="glass-strong rounded-3xl px-10 py-6 text-center">
-                <div className="text-8xl">{d.avatar}</div>
+                <Emoji e={d.avatar} size={110} />
                 <p className="font-display text-4xl font-bold mt-2">{d.name}</p>
               </motion.div>
             )).reduce<React.ReactNode[]>((acc, el, i) => (i ? [...acc, <span key="vs" className="font-display text-7xl font-bold text-neon-pink">VS</span>, el] : [el]), [])}
@@ -268,13 +302,10 @@ export default function TVPage() {
   // ── Contagem ──
   if (room.phase === 'countdown') {
     return shell(
-      <AnimatePresence mode="wait">
-        <motion.div key={`tv-cd-${countdown}`} initial={{ scale: 3, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-          exit={{ scale: 0.3, opacity: 0 }} transition={{ type: 'spring', stiffness: 200, damping: 15 }}
-          className="text-[16rem] font-display font-bold gradient-text">
-          {countdown > 0 ? countdown : 'VAI!'}
-        </motion.div>
-      </AnimatePresence>
+      <>
+        {currentRound && <p className="font-display text-4xl text-white/50 mb-4">{plainTitle(currentRound.title)}</p>}
+        <Countdown count={countdown} sound />
+      </>
     );
   }
 
@@ -288,19 +319,18 @@ export default function TVPage() {
     const isMap = currentRound.type === 'map';
     const isTeams = currentRound.type === 'teams';
     const isDuel = currentRound.type === 'duel';
-    const timer = (
-      <motion.div animate={timeRemaining <= 5 ? { scale: [1, 1.2, 1] } : {}}
-        transition={{ duration: 0.5, repeat: timeRemaining <= 5 ? Infinity : 0 }}
-        className={`font-display text-7xl font-bold ${timeRemaining <= 5 ? 'text-neon-pink' : 'text-white'} drop-shadow-2xl`}>
-        {Math.max(0, timeRemaining)}s
-      </motion.div>
-    );
+    const isEstimate = currentRound.type === 'estimate';
+    const isScratch = currentRound.type === 'scratch';
+    const paused = (currentRound.type === 'trust' && trustPhase !== 'answer') || (isConsensus && consensusPhase !== 'vote');
+    const timer = <TimerRing size={150} seconds={timeRemaining} sound paused={paused} />;
+    const answeredPlayers = active.filter(p => p.answer !== null);
     return shell(
       <>
         <div className="text-center flex flex-col items-center gap-1">
           <div className="flex items-center gap-3">{stageTag}<p className="font-display text-xl text-white/40">RODADA {String(room.currentRound + 1).padStart(2, '0')}</p></div>
           <h2 className="font-display text-4xl font-bold text-white">{currentRound.title}</h2>
         </div>
+        <GoFlash sound />
 
         {isConsensus && consensusPhase === 'reveal' && consensusVotes.length > 0 ? (
           <div className="w-full max-w-4xl my-4">
@@ -332,9 +362,30 @@ export default function TVPage() {
               </motion.div>
             ))}
           </div>
+        ) : isEstimate && currentRound.estimate ? (
+          <div className="h-[62vh] w-full max-w-6xl rounded-3xl glass-strong relative flex flex-col items-center justify-center gap-8 px-16 my-3 overflow-hidden">
+            <img src={currentRound.image} alt="" className="absolute inset-0 w-full h-full object-contain opacity-10 pointer-events-none" />
+            <Emoji e="🤔" size={130} />
+            <p className="font-display text-6xl font-bold text-center leading-tight relative">{currentRound.estimate.question}</p>
+            <p className="font-display text-3xl text-white/50 relative">
+              Arraste no celular · de {currentRound.estimate.min.toLocaleString('pt-BR')} a {currentRound.estimate.max.toLocaleString('pt-BR')} {currentRound.estimate.unit}
+            </p>
+            <div className="absolute bottom-6 right-8">{timer}</div>
+          </div>
         ) : (
-          <div className="h-[70vh] max-w-full aspect-video rounded-3xl overflow-hidden relative shadow-2xl my-3">
-            <RoundImage round={currentRound} timeRemaining={timeRemaining} hidden={isFlash && flashExpired} />
+          <div className="h-[66vh] max-w-full aspect-video rounded-3xl overflow-hidden relative shadow-2xl my-3 ring-1 ring-white/10">
+            {isScratch ? (
+              <>
+                <img src={currentRound.image} alt="" className="w-full h-full object-cover scale-110" style={{ filter: 'blur(60px) saturate(1.4)' }} />
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-gradient-to-br from-slate-300/80 via-slate-100/70 to-slate-400/80">
+                  <Emoji e="🪙" size={150} />
+                  <p className="font-display text-7xl font-bold text-slate-800">RASPEM NO CELULAR!</p>
+                  <p className="font-display text-3xl text-slate-700">Quanto menos raspar antes de acertar, maior o bônus</p>
+                </div>
+              </>
+            ) : (
+              <RoundImage round={currentRound} hidden={isFlash && flashExpired} />
+            )}
             <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent pointer-events-none" />
             <div className="absolute bottom-6 right-8">{timer}</div>
             {isMap && (
@@ -357,11 +408,24 @@ export default function TVPage() {
 
         {isIntruder && <div className="my-2">{timer}</div>}
 
-        <div className="flex items-center gap-6">
-          <div className="glass rounded-2xl px-8 py-4">
+        <div className="flex items-center gap-6 w-full max-w-7xl justify-center">
+          <div className="glass rounded-2xl px-6 py-3 shrink-0">
             <p className="text-white/60 text-2xl font-display">
-              Respostas: <span className="text-neon-green font-bold text-3xl">{answeredCount}</span> / {active.length}
+              <motion.span key={answeredCount} initial={{ scale: 1.8 }} animate={{ scale: 1 }} className="inline-block text-neon-green font-bold text-4xl">{answeredCount}</motion.span> / {active.length} responderam
             </p>
+          </div>
+          {/* quem já respondeu aparece aqui, na ordem */}
+          <div className="flex items-center gap-1 overflow-hidden min-w-0 h-14">
+            <AnimatePresence>
+              {answeredPlayers.slice(0, 22).map((p, i) => (
+                <motion.div key={p.id} initial={{ scale: 0, y: 30 }} animate={{ scale: 1, y: 0 }} transition={{ type: 'spring', stiffness: 500, damping: 18 }}
+                  className="relative" title={p.name}>
+                  <span className="text-4xl">{p.avatar}</span>
+                  {i === 0 && <span className="absolute -top-2 -right-1 text-lg">⚡</span>}
+                </motion.div>
+              ))}
+            </AnimatePresence>
+            {answeredPlayers.length > 22 && <span className="font-display text-2xl text-white/50 ml-2">+{answeredPlayers.length - 22}</span>}
           </div>
           {isTeams && (['red', 'blue'] as const).map(t => {
             const members = active.filter(p => p.team === t);
@@ -384,18 +448,32 @@ export default function TVPage() {
     const topChanges = scoreChanges.slice().sort((a, b) => b.delta - a.delta).slice(0, 6);
     return shell(
       <div className="w-full h-full flex flex-col items-center justify-center gap-5 overflow-hidden">
-        <div className="flex items-center gap-6">
-          <span className="text-[6rem] leading-none">{currentRound?.correctFlag}</span>
+        <motion.div className="flex items-center gap-8" initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 200, damping: 16 }}>
+          {currentRound && !isMap && currentRound.type !== 'estimate' && currentRound.type !== 'intruder' && room.phase === 'reveal' && (
+            <motion.img src={currentRound.image} alt="" initial={{ rotate: -6, x: -60, opacity: 0 }} animate={{ rotate: -3, x: 0, opacity: 1 }} transition={{ delay: 0.2 }}
+              className="h-48 aspect-video object-cover rounded-2xl ring-4 ring-white/80 shadow-2xl" />
+          )}
+          <motion.span initial={{ scale: 0, rotate: -180 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', delay: 0.15 }}
+            className="text-[7rem] leading-none">{currentRound?.correctFlag}</motion.span>
           <div>
             <p className="text-white/50 text-2xl font-display">A resposta era...</p>
-            <h2 className="font-display text-6xl font-bold text-white">{currentRound?.correctAnswer}</h2>
+            {currentRound?.type !== 'estimate' && (
+              <h2 className="font-display text-7xl font-bold text-white">{currentRound ? answerLabel(currentRound) : ''}</h2>
+            )}
+            {currentRound?.type === 'estimate' && currentRound.estimate && (
+              <h2 className="font-display text-4xl font-bold text-white max-w-3xl">{currentRound.estimate.question}</h2>
+            )}
           </div>
-        </div>
+        </motion.div>
 
         {h && isMap && <MapReveal h={h} />}
+        {h && h.estimate && <EstimateReveal h={h} />}
+        {h && h.scratch?.best && (
+          <p className="font-display text-3xl">🪙 Menos raspou e acertou: {h.scratch.best.avatar} <b className="text-neon-yellow">{h.scratch.best.name}</b> · só {h.scratch.best.pct}% da foto <span className="text-white/50">(média da sala: {h.scratch.avgPct}%)</span></p>
+        )}
         {h && h.teams && <TeamBars h={h} />}
         {h && h.duel && <DuelResult h={h} />}
-        {h && !isMap && !h.teams && room.phase === 'reveal' && <AnswerBars h={h} />}
+        {h && !isMap && !h.teams && !h.estimate && room.phase === 'reveal' && <AnswerBars h={h} />}
         {h && h.bets && room.phase === 'scoring' && <BetList h={h} />}
         {h && <RoundStats h={h} />}
         {room.phase === 'reveal' && <Explanation round={currentRound} />}
@@ -427,18 +505,25 @@ export default function TVPage() {
     return shell(
       <>
         <h2 className="font-display text-6xl font-bold gradient-text mb-6">🏆 RANKING</h2>
-        <div className="w-full max-w-5xl grid grid-cols-2 gap-x-6 gap-y-3">
-          {top.map((entry, idx) => (
+        <div className="w-full max-w-5xl grid grid-cols-2 grid-flow-col grid-rows-5 gap-x-6 gap-y-3">
+          {top.map((entry, idx) => {
+            const delta = scoreChanges.find(sc => sc.playerId === entry.playerId)?.delta ?? 0;
+            return (
             <motion.div key={entry.playerId || idx} layout initial={{ x: -50, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: idx * 0.08 }}
               className={`flex items-center gap-4 p-4 rounded-3xl ${idx === 0 ? 'bg-neon-yellow/10 ring-2 ring-neon-yellow/30' : 'glass'}`}>
               <span className="font-display text-3xl font-bold text-white/50 w-14 text-center">
                 {entry.position <= 3 ? ['🥇', '🥈', '🥉'][entry.position - 1] : `${entry.position}º`}
               </span>
-              <span className="text-4xl">{entry.avatar}</span>
+              <Emoji e={entry.avatar} size={44} />
               <span className="font-display text-2xl font-bold text-white flex-1 truncate">{entry.name}</span>
-              <span className="font-display text-3xl font-bold text-neon-yellow">{entry.score}</span>
+              {delta > 0 && (
+                <motion.span initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 + idx * 0.08 }}
+                  className="font-display text-xl font-bold text-neon-green">+{delta}</motion.span>
+              )}
+              <span className="font-display text-3xl font-bold text-neon-yellow tabular-nums">{entry.score}</span>
             </motion.div>
-          ))}
+            );
+          })}
         </div>
         {rest > 0 && <p className="text-white/40 text-2xl font-display mt-4">+ {rest} jogadores · veja sua posição no celular</p>}
         {warmupEnds && (
@@ -457,7 +542,7 @@ export default function TVPage() {
         <h1 className="font-display text-8xl font-bold text-white mb-2 relative z-10">RODADA FINAL!</h1>
         <p className="text-cyan-300 text-4xl mb-8 font-display relative z-10">Última chance de virar o jogo!</p>
         <div className="w-full max-w-4xl aspect-video rounded-3xl overflow-hidden relative z-10 shadow-2xl mb-8">
-          <img src="/img/prank-underwater.png" alt="Final Round" className="w-full h-full object-cover" />
+          <img src="/img/prank-underwater.webp" alt="Final Round" className="w-full h-full object-cover" />
         </div>
         <p className="text-white/80 text-3xl font-display relative z-10 text-center">Prepare-se para a rodada decisiva!</p>
       </>
@@ -470,12 +555,13 @@ export default function TVPage() {
     const heights = ['h-40', 'h-56', 'h-28'];
     return shell(
       <>
-        <h1 className="font-display text-6xl font-bold gradient-text mb-6">🎉 CAMPEÃO DA GEOGUESSNIGHT 🎉</h1>
+        <Confetti count={140} duration={4} />
+        <h1 className="font-display text-6xl font-bold gradient-text mb-6">CAMPEÃO DA GEOGUESSNIGHT</h1>
         <div className="flex items-end gap-6 mb-8">
           {podium.map((p, i) => p ? (
             <motion.div key={p.position} initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: [0.5, 0.9, 0.2][i], type: 'spring' }}
               className="flex flex-col items-center w-64">
-              <div className={i === 1 ? 'text-[7rem]' : 'text-7xl'}>{p.avatar}</div>
+              <Emoji e={p.avatar} size={i === 1 ? 140 : 96} />
               <p className={`font-display font-bold ${i === 1 ? 'text-4xl text-neon-yellow' : 'text-2xl'}`}>{p.name}</p>
               <p className="font-display text-xl text-white/60 mb-2">{p.score} pts</p>
               <div className={`w-full ${heights[i]} rounded-t-3xl glass-strong flex items-start justify-center pt-3 text-5xl`}>

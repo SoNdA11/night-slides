@@ -1,6 +1,6 @@
 import { RoomState, Player, RoundConfig, PlayerStats, TeamId, RoundHighlights, Award, BET_STAKES } from './types';
 import { GAME_ROUNDS } from './rounds';
-import { calculateSpeedScore, haversineKm, parseLatLon, mapScore, MAP_HIT_KM } from './scoring';
+import { calculateSpeedScore, haversineKm, parseLatLon, mapScore, MAP_HIT_KM, estimateScore, estimateHit, scratchBonus } from './scoring';
 import { createSession, getSession } from './sessionManager';
 
 const rooms = new Map<string, RoomState>();
@@ -40,6 +40,8 @@ function resetForNewGame(p: Player) {
   p.streak = 0;
   p.hasShield = false;
   p.bet = null;
+  p.scratchPct = null;
+  p.estimate = null;
   p.stats = emptyStats(false);
 }
 
@@ -129,6 +131,8 @@ export function joinRoom(
     sessionToken,
     team: pickTeam(room),
     bet: null,
+    scratchPct: null,
+    estimate: null,
     stats: emptyStats(room.phase !== 'waiting'),
   };
 
@@ -217,6 +221,8 @@ export function startRound(code: string): { room: RoomState; round: RoundConfig 
     p.answer = null;
     p.answerTime = null;
     p.bet = null;
+    p.scratchPct = null;
+    p.estimate = null;
   });
   room._connectedAtStart = room.players.filter(p => p.connected).length;
 
@@ -312,6 +318,33 @@ export function submitAnswer(code: string, playerId: string, answer: string): { 
     return { correct };
   }
 
+  if (round.type === 'scratch') {
+    // formato: "<opção>::<% raspado>"
+    const [label, pctRaw] = answer.split('::');
+    if (!label || !(round.options || []).some(o => o.label === label)) return { error: 'Opção inválida' };
+    const pct = Math.max(0, Math.min(100, Math.round(Number(pctRaw) || 0)));
+    player.answer = label;
+    player.scratchPct = pct;
+    player.answerTime = Date.now();
+    touchRoom(code);
+    const correct = label === round.correctAnswer;
+    bumpStreak(player, correct);
+    return { correct };
+  }
+
+  if (round.type === 'estimate') {
+    const value = Number(answer);
+    const cfg = round.estimate;
+    if (!Number.isFinite(value) || !cfg || value < cfg.min || value > cfg.max) return { error: 'Chute inválido' };
+    player.answer = String(value);
+    player.estimate = value;
+    player.answerTime = Date.now();
+    touchRoom(code);
+    const correct = estimateHit(value, Number(round.correctAnswer));
+    bumpStreak(player, correct);
+    return { correct };
+  }
+
   if (round.type === 'duel') {
     const ds = round.duelists || [];
     const isDuelist = ds.length < 2 || ds.some(d => d.id === playerId);
@@ -329,7 +362,6 @@ export function submitAnswer(code: string, playerId: string, answer: string): { 
 
   player.answer = answer;
   player.answerTime = Date.now();
-  player.stats.answered++;
   touchRoom(code);
 
   const correct = answer === round.correctAnswer;
@@ -381,6 +413,7 @@ export function endRound(code: string): EndRoundResult | null {
     if (p.answer === null) return false;
     if (round.type === 'map') return (mapKm.get(p.id) ?? Infinity) <= MAP_HIT_KM;
     if (round.type === 'duel' && !isDuelist(p.id)) return false;
+    if (round.type === 'estimate') return p.estimate !== null && estimateHit(p.estimate, Number(round.correctAnswer));
     return p.answer === round.correctAnswer;
   };
 
@@ -411,6 +444,8 @@ export function endRound(code: string): EndRoundResult | null {
   let teamsInfo: RoundHighlights['teams'];
   let betsInfo: RoundHighlights['bets'];
   let mapInfo: RoundHighlights['map'];
+  let scratchInfo: RoundHighlights['scratch'];
+  let estimateInfo: RoundHighlights['estimate'];
 
   if (!isPrank) {
     if (round.type === 'trust') {
@@ -469,6 +504,36 @@ export function endRound(code: string): EndRoundResult | null {
         else if (winner === 'tie') p.score += Math.floor(bonus / 2);
       });
       teamsInfo = { red, blue, winner, bonus };
+    } else if (round.type === 'scratch') {
+      // velocidade normal + bônus por ter raspado pouco
+      let best: Player | null = null;
+      const pcts: number[] = [];
+      room.players.forEach(p => {
+        if (p.answer === null) return;
+        pcts.push(p.scratchPct ?? 100);
+        const ok = isCorrect(p);
+        if (!ok) return;
+        p.score += calculateSpeedScore(true, p.answerTime, room.roundStartedAt!, multiplier, p.streak)
+          + scratchBonus(p.scratchPct ?? 100, multiplier);
+        if (!best || (p.scratchPct ?? 100) < (best.scratchPct ?? 100)) best = p;
+      });
+      const b = best as Player | null;
+      scratchInfo = {
+        avgPct: pcts.length ? Math.round(pcts.reduce((a, c) => a + c, 0) / pcts.length) : 0,
+        best: b ? { name: b.name, avatar: b.avatar, pct: b.scratchPct ?? 100 } : null,
+      };
+    } else if (round.type === 'estimate') {
+      const answerNum = Number(round.correctAnswer);
+      const cfg = round.estimate!;
+      const guesses: NonNullable<RoundHighlights['estimate']>['guesses'] = [];
+      room.players.forEach(p => {
+        if (p.estimate === null) return;
+        const pts = estimateScore(p.estimate, answerNum, cfg.max - cfg.min, multiplier);
+        p.score += pts;
+        guesses.push({ playerId: p.id, name: p.name, avatar: p.avatar, value: p.estimate, points: pts });
+      });
+      guesses.sort((a, b) => Math.abs(a.value - answerNum) - Math.abs(b.value - answerNum));
+      estimateInfo = { answer: answerNum, unit: cfg.unit, min: cfg.min, max: cfg.max, guesses };
     } else if (round.type === 'duel') {
       room.players.forEach(p => {
         if (isDuelist(p.id)) {
@@ -526,7 +591,7 @@ export function endRound(code: string): EndRoundResult | null {
     const options = round.type === 'consensus' ? round.consensusOptions : round.type === 'intruder'
       ? (round.intruderImages || []).map(i => ({ label: i.country }))
       : round.options;
-    const distribution = round.type === 'map' ? [] : (options || []).map(o => ({
+    const distribution = round.type === 'map' || round.type === 'estimate' ? [] : (options || []).map(o => ({
       option: o.label,
       count: answeredPlayers.filter(p => p.answer === o.label).length,
       correct: o.label === round.correctAnswer,
@@ -546,6 +611,8 @@ export function endRound(code: string): EndRoundResult | null {
       map: mapInfo,
       teams: teamsInfo,
       bets: betsInfo,
+      scratch: scratchInfo,
+      estimate: estimateInfo,
       duel: round.type === 'duel'
         ? {
             winner: duelWinner ? { name: (duelWinner as Player).name, avatar: (duelWinner as Player).avatar } : null,

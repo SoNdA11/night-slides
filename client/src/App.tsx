@@ -7,6 +7,8 @@ import JoinPage from './pages/JoinPage';
 import PlayerPage from './pages/PlayerPage';
 import HostPage from './pages/HostPage';
 import TVPage from './pages/TVPage';
+import { preloadImages } from './components/useRoundClock';
+import { unlockAudio } from './services/sfx';
 
 // ─── Context ───────────────────────────────────────────────
 interface GameContextType {
@@ -14,6 +16,8 @@ interface GameContextType {
   room: RoomState | null;
   currentRound: RoundConfig | null;
   timeRemaining: number;
+  /** início da rodada no relógio local (performance.now) — para animações suaves */
+  roundClock: { startedAt: number; timeLimit: number } | null;
   countdown: number;
   myAnswer: string | null;
   myAnswerCorrect: boolean | null;
@@ -87,6 +91,8 @@ export default function App() {
   const [room, setRoom] = useState<RoomState | null>(null);
   const [currentRound, setCurrentRound] = useState<RoundConfig | null>(null);
   const [timeRemaining, setTimeRemaining] = useState(0);
+  const [roundClock, setRoundClock] = useState<{ startedAt: number; timeLimit: number } | null>(null);
+  const roundClockRef = useRef<{ startedAt: number; timeLimit: number } | null>(null);
   const [countdown, setCountdown] = useState(3);
   const [myAnswer, setMyAnswer] = useState<string | null>(null);
   const [myAnswerCorrect, setMyAnswerCorrect] = useState<boolean | null>(null);
@@ -114,6 +120,14 @@ export default function App() {
   useEffect(() => {
     playerIdRef.current = state.playerId;
   }, [state.playerId]);
+
+  // ── Áudio: o navegador só libera depois de um gesto ──
+  useEffect(() => {
+    const unlock = () => unlockAudio();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => { window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); };
+  }, []);
 
   // ── Auto-Reconnect using Saved Session ──
   useEffect(() => {
@@ -155,6 +169,10 @@ export default function App() {
       if (roomState.currentRound >= 0 && roomState.rounds[roomState.currentRound]) {
         setCurrentRound(roomState.rounds[roomState.currentRound]);
       }
+      // baixa já as fotos desta rodada e da próxima
+      const cur = roomState.rounds[roomState.currentRound];
+      const nxt = roomState.rounds[roomState.currentRound + 1];
+      preloadImages([cur?.image, nxt?.image, ...(cur?.intruderImages ?? []).map((i: { image: string }) => i.image), ...(nxt?.intruderImages ?? []).map((i: { image: string }) => i.image)]);
     });
 
     socket.on('game:phaseChange', (phase) => {
@@ -191,6 +209,7 @@ export default function App() {
     });
 
     socket.on('game:roundIntro', (round, roundIndex) => {
+      preloadImages([round.image, ...(round.intruderImages ?? []).map((i: { image: string }) => i.image)]);
       setCurrentRound(round);
       setRoundIntroIndex(roundIndex);
       setMyAnswer(null);
@@ -202,9 +221,12 @@ export default function App() {
       setConsensusVotes([]);
     });
 
-    socket.on('game:roundStart', (round, timeLimit) => {
+    socket.on('game:roundStart', (round, timeLimit, elapsedMs = 0) => {
+      const clock = { startedAt: performance.now() - elapsedMs, timeLimit };
+      roundClockRef.current = clock;
+      setRoundClock(clock);
       setCurrentRound(round);
-      setTimeRemaining(timeLimit);
+      setTimeRemaining(Math.max(0, timeLimit - Math.floor(elapsedMs / 1000)));
       setMyAnswer(null);
       setMyAnswerCorrect(null);
       setAnswerRegistered(false);
@@ -216,6 +238,16 @@ export default function App() {
 
     socket.on('game:timer', (time) => {
       setTimeRemaining(time);
+      // corrige o relógio local se ele escorregou (aba em segundo plano, rede lenta)
+      const c = roundClockRef.current;
+      if (c) {
+        const local = c.timeLimit - (performance.now() - c.startedAt) / 1000;
+        if (Math.abs(local - time) > 1.5) {
+          const fixed = { startedAt: performance.now() - (c.timeLimit - time) * 1000, timeLimit: c.timeLimit };
+          roundClockRef.current = fixed;
+          setRoundClock(fixed);
+        }
+      }
     });
 
     socket.on('game:roundEnd', (answers) => {
@@ -576,6 +608,7 @@ export default function App() {
     room,
     currentRound,
     timeRemaining,
+    roundClock,
     countdown,
     myAnswer,
     myAnswerCorrect,
