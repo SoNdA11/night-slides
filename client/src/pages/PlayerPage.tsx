@@ -8,6 +8,19 @@ import { ReactionBar } from '../components/Reactions';
 import { Explanation, TeamBadge, AwardsGrid, MapReveal, TeamBars, DuelResult } from '../components/RevealExtras';
 import { formatKm } from '../components/geo';
 import { BET_STAKES } from '../types';
+import TimerRing from '../components/TimerRing';
+import ScratchCard from '../components/ScratchCard';
+import { EstimatePicker, EstimateReveal, answerLabel } from '../components/Estimate';
+import { Countdown, GoFlash, Confetti, CountUp } from '../components/Fx';
+import { sfx, vibrate } from '../services/sfx';
+
+/** Cores das 4 opções (estilo quiz de auditório): cada posição tem cor e forma. */
+const OPTION_STYLES = [
+  { bg: 'from-[#FF006E] to-[#c2185b]', shape: '▲' },
+  { bg: 'from-[#3A86FF] to-[#1d5fd1]', shape: '◆' },
+  { bg: 'from-[#FFB703] to-[#FB8500]', shape: '●' },
+  { bg: 'from-[#06D6A0] to-[#079a74]', shape: '■' },
+];
 
 // ─── Pinch-to-Zoom + Pan Image ────────────────────────────
 function ZoomableImage({ src, alt }: { src: string; alt: string }) {
@@ -102,6 +115,30 @@ export default function PlayerPage() {
   } = useGame();
   const [stake, setStake] = useState<number>(100);
   const me = room?.players.find(p => p.id === state.playerId);
+  const scratchPct = useRef(0);
+
+  // vibra a cada número da contagem
+  useEffect(() => {
+    if (room?.phase === 'countdown') vibrate(30);
+  }, [countdown, room?.phase]);
+
+  // posição antes da rodada (para mostrar "subiu X posições" na revelação)
+  const lastRank = useRef<number | null>(null);
+  useEffect(() => {
+    if (room?.phase === 'ranking') {
+      const r = ranking.find(e => e.playerId === state.playerId);
+      if (r) lastRank.current = r.position;
+    }
+  }, [room?.phase, ranking, state.playerId]);
+
+  // som + vibração do resultado
+  useEffect(() => {
+    if (room?.phase !== 'reveal' || !myAnswer) return;
+    const byDistance = currentRound?.type === 'map' || currentRound?.type === 'estimate';
+    if (myAnswerCorrect) { sfx.correct(); vibrate([40, 40, 90]); }
+    else if (!byDistance) { sfx.wrong(); vibrate([180]); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room?.phase]);
 
   const [showWaiting, setShowWaiting] = useState(true);
   const [challengeTarget, setChallengeTarget] = useState<string | null>(null);
@@ -197,16 +234,9 @@ export default function PlayerPage() {
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
         className="w-full h-full flex flex-col items-center justify-center">
-        <AnimatePresence mode="wait">
-          <motion.div key={`countdown-${countdown}`}
-            initial={{ scale: 2, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.5, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-            className="text-9xl font-display font-bold gradient-text">
-            {countdown > 0 ? countdown : 'GO!'}
-          </motion.div>
-        </AnimatePresence>
+        <Countdown count={countdown} size="phone" />
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-          className="text-white/50 text-xl mt-4 font-display">Preparar...</motion.p>
+          className="text-white/50 text-xl mt-4 font-display">{currentRound ? currentRound.title : 'Preparar...'}</motion.p>
       </motion.div>
     );
   }
@@ -225,10 +255,15 @@ export default function PlayerPage() {
     const duelists = currentRound.duelists || [];
     const iAmDuelist = !isDuel || duelists.length < 2 || duelists.some(d => d.id === state.playerId);
     const multiplier = currentRound.multiplier || 1;
+    const isScratch = currentRound.type === 'scratch';
+    const isEstimate = currentRound.type === 'estimate';
+    const animatedImage = currentRound.type === 'zoom' || currentRound.type === 'blur';
+    const timerPaused = (isTrust && trustPhase !== 'answer') || (isConsensus && consensusPhase !== 'vote');
 
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
         className="w-full h-full flex flex-col p-4 overflow-y-auto">
+        <GoFlash tv={false} />
 
         {/* Header */}
         <div className="flex items-center justify-between mb-3">
@@ -238,25 +273,21 @@ export default function PlayerPage() {
               {String(room.currentRound + 1).padStart(2, '0')}
             </span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             {myStreak >= 3 && (
               <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }}
-                className="font-display text-sm font-bold text-neon-orange bg-neon-orange/10 px-2 py-1 rounded-full">
-                🔥 {myStreak}x streak
+                className="font-display text-sm font-bold text-neon-orange bg-neon-orange/10 px-2 py-1 rounded-full whitespace-nowrap">
+                🔥 {myStreak}
               </motion.span>
             )}
             {currentRound.type === 'teams' && <TeamBadge team={me?.team} small />}
             {multiplier > 1 && (
               <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }}
-                className="font-display text-lg font-bold text-neon-yellow bg-neon-yellow/10 px-3 py-1 rounded-full">
-                {multiplier}x PONTOS
+                className="font-display text-sm font-bold text-neon-yellow bg-neon-yellow/10 px-2 py-1 rounded-full whitespace-nowrap">
+                {multiplier}× pts
               </motion.span>
             )}
-            <motion.div animate={timeRemaining <= 5 ? { scale: [1, 1.1, 1] } : {}}
-              transition={{ duration: 0.5, repeat: timeRemaining <= 5 ? Infinity : 0 }}
-              className={`font-display text-3xl font-bold ${timeRemaining <= 5 ? 'text-neon-pink' : 'text-white'}`}>
-              {Math.max(0, timeRemaining)}s
-            </motion.div>
+            <TimerRing size={54} seconds={timeRemaining} paused={timerPaused} />
           </div>
         </div>
 
@@ -267,18 +298,29 @@ export default function PlayerPage() {
         </motion.h3>
 
         {/* Main Image */}
-        {!isIntruder && (
+        {isEstimate && currentRound.estimate && (
+          <>
+            <motion.p initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
+              className="font-display text-2xl font-bold text-center leading-snug mb-4">{currentRound.estimate.question}</motion.p>
+            <EstimatePicker cfg={currentRound.estimate} disabled={answerRegistered} onConfirm={(v) => submitAnswer(String(v))} />
+          </>
+        )}
+
+        {!isIntruder && !isEstimate && (
           <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-            className="w-full aspect-video rounded-2xl overflow-hidden mb-4 relative">
-            {(isFlash && flashExpired) || currentRound.type === 'zoom' ? (
-              <RoundImage round={currentRound} timeRemaining={timeRemaining} hidden={isFlash && flashExpired} />
+            className="w-full aspect-video rounded-2xl overflow-hidden mb-4 relative ring-1 ring-white/10 shadow-xl">
+            {isScratch ? (
+              <ScratchCard image={currentRound.image} credit={currentRound.credit} disabled={answerRegistered}
+                onProgress={(p) => { scratchPct.current = p; }} />
+            ) : (isFlash && flashExpired) || animatedImage ? (
+              <RoundImage round={currentRound} hidden={isFlash && flashExpired} />
             ) : (
               <ZoomableImage src={currentRound.image} alt="Round" />
             )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent pointer-events-none" />
-            <div className="absolute bottom-2 right-2 pointer-events-none">
-              <span className="text-white/30 text-xs bg-black/40 px-2 py-1 rounded-lg">
-                {isFlash ? 'Memorize!' : currentRound.type === 'zoom' ? 'A foto vai abrindo...' : 'Pinça/arraste para zoom'}
+            {!isScratch && <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent pointer-events-none" />}
+            <div className="absolute top-2 right-2 pointer-events-none">
+              <span className="text-white/60 text-xs bg-black/50 px-2 py-1 rounded-lg">
+                {isFlash ? '⚡ Memorize!' : isScratch ? '👆 Raspe só o necessário' : currentRound.type === 'zoom' ? '🔍 A foto vai abrindo...' : currentRound.type === 'blur' ? '👓 Entrando em foco...' : '🤏 Pinça para zoom'}
               </span>
             </div>
           </motion.div>
@@ -354,29 +396,34 @@ export default function PlayerPage() {
           </>
         )}
 
-        {!isPrank && !isIntruder && !isConsensus && !isTrust && !isMap && iAmDuelist && currentRound.options && (
+        {!isPrank && !isIntruder && !isConsensus && !isTrust && !isMap && !isEstimate && iAmDuelist && currentRound.options && (
           <>
             <p className="font-display text-center text-white/60 mb-3">
-              {isTrueFalse ? 'Responda:' : isFlash ? 'O que você viu?' : 'Escolha a opção:'}
+              {isTrueFalse ? 'Responda:' : isFlash ? 'O que você viu?' : isScratch ? 'Raspou o bastante? Responda:' : 'Escolha a opção:'}
             </p>
             <div className="grid grid-cols-2 gap-3 mb-4">
               {currentRound.options.map((option, idx) => {
                 const isSelected = myAnswer?.split('::')[0] === option.label;
+                const st = OPTION_STYLES[idx % OPTION_STYLES.length];
                 return (
                   <motion.button key={option.label}
-                    initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
-                    transition={{ delay: idx * 0.1 }}
-                    whileHover={!answerRegistered ? { scale: 1.03 } : {}}
-                    whileTap={!answerRegistered ? { scale: 0.97 } : {}}
-                    onClick={() => !answerRegistered && submitAnswer(isBet ? `${option.label}::${stake}` : option.label)}
+                    initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1, scale: answerRegistered && isSelected ? 1.04 : 1 }}
+                    transition={{ delay: answerRegistered ? 0 : idx * 0.07 }}
+                    whileTap={!answerRegistered ? { scale: 0.93 } : {}}
+                    onClick={() => {
+                      if (answerRegistered) return;
+                      vibrate(25);
+                      submitAnswer(isBet ? `${option.label}::${stake}` : isScratch ? `${option.label}::${scratchPct.current}` : option.label);
+                    }}
                     disabled={answerRegistered}
-                    className={`${isTrueFalse ? 'py-6' : 'py-4'} px-3 rounded-2xl font-display font-bold ${isTrueFalse ? 'text-xl' : 'text-base'}
-                      flex items-center justify-center gap-2 transition-all duration-300
-                      ${isSelected ? 'bg-neon-blue/30 ring-2 ring-neon-blue text-white glow-blue' : 'glass text-white hover:bg-white/10'}
-                      ${answerRegistered && !isSelected ? 'opacity-40' : ''}
+                    className={`btn-answer ${isTrueFalse ? 'py-7' : 'py-5'} px-3 rounded-2xl font-display font-bold ${isTrueFalse ? 'text-xl' : 'text-base'}
+                      flex flex-col items-center justify-center gap-1 text-white bg-gradient-to-br ${st.bg}
+                      shadow-[0_6px_0_rgba(0,0,0,0.35)] active:shadow-none active:translate-y-1 transition-all duration-200
+                      ${isSelected ? 'ring-4 ring-white' : ''}
+                      ${answerRegistered && !isSelected ? 'opacity-25 grayscale' : ''}
                     `}>
-                    <span className={isTrueFalse ? 'text-2xl' : 'text-xl'}>{option.flag}</span>
-                    <span>{option.label}</span>
+                    <span className={isTrueFalse ? 'text-4xl' : 'text-3xl'}>{option.flag || st.shape}</span>
+                    <span className="leading-tight text-center">{option.label}</span>
                   </motion.button>
                 );
               })}
@@ -611,10 +658,11 @@ export default function PlayerPage() {
 
         {/* Answer feedback */}
         <AnimatePresence>
-          {answerRegistered && !isPrank && (
+          {answerRegistered && !isPrank && !isEstimate && (
             <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -20, opacity: 0 }}
-              className="text-center py-3 rounded-2xl font-display font-bold bg-white/5 text-white/50">
-              Resposta registrada!
+              className="text-center py-3 rounded-2xl font-display font-bold bg-white/5 text-white/60 flex items-center justify-center gap-2">
+              <motion.span animate={{ rotate: [0, 15, -15, 0] }} transition={{ repeat: Infinity, duration: 1.2 }}>🔒</motion.span>
+              Resposta travada! Olhe a TV 👀
             </motion.div>
           )}
         </AnimatePresence>
@@ -624,19 +672,48 @@ export default function PlayerPage() {
 
   // ── Reveal ──
   if (room?.phase === 'reveal' || room?.phase === 'scoring') {
-    const correctAnswer = currentRound?.correctAnswer;
+    const correctAnswer = currentRound ? answerLabel(currentRound) : '';
     const correctFlag = currentRound?.correctFlag;
+    const answeredIt = myAnswer !== null;
+    const scored = (myScoreChange?.delta ?? 0) > 0;
+    // mapa e chutômetro: não é certo/errado, é "quão perto" (vale o que pontuou)
+    const byDistance = currentRound?.type === 'map' || currentRound?.type === 'estimate';
+    const pending = byDistance && answeredIt && !myScoreChange && !myAnswerCorrect;
+    const good = answeredIt && (myAnswerCorrect || scored);
+    // posição atual (pelos pontos que já vieram no estado da sala)
+    const nowRank = room?.players.slice().sort((a, b) => b.score - a.score).findIndex(p => p.id === state.playerId);
+    const climbed = room?.phase === 'scoring' && lastRank.current !== null && nowRank !== undefined && nowRank >= 0 ? lastRank.current - (nowRank + 1) : 0;
 
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
         className="w-full h-full flex flex-col items-center justify-center p-6 pb-20 overflow-y-auto">
+        {good && <Confetti count={50} />}
+        {/* faixa do resultado pessoal */}
+        <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 16 }}
+          className={`w-full max-w-sm rounded-3xl px-5 py-4 mb-5 text-center ${!answeredIt ? 'bg-white/10' : pending ? 'bg-gradient-to-br from-neon-blue/40 to-indigo-800/40 ring-2 ring-neon-blue' : good ? 'bg-gradient-to-br from-neon-green/40 to-emerald-700/40 ring-2 ring-neon-green' : 'bg-gradient-to-br from-neon-pink/40 to-rose-900/40 ring-2 ring-neon-pink animate-shake-x'}`}>
+          <p className="text-5xl mb-1">{!answeredIt ? '⏰' : pending ? '🧐' : good ? '🎉' : '😬'}</p>
+          <p className="font-display text-3xl font-bold">{!answeredIt ? 'Não deu tempo!' : pending ? 'Quão perto?' : good ? (myAnswerCorrect ? (byDistance ? 'NA MOSCA!' : 'ACERTOU!') : 'Pontuou!') : 'Errou!'}</p>
+          {myScoreChange && (
+            <p className={`font-display text-4xl font-bold tabular-nums ${myScoreChange.delta >= 0 ? 'text-neon-green' : 'text-neon-pink'}`}>
+              {myScoreChange.delta >= 0 ? '+' : '−'}<CountUp to={Math.abs(myScoreChange.delta)} />
+            </p>
+          )}
+          {climbed > 0 && <p className="font-display text-neon-yellow mt-1">⬆️ subiu {climbed} {climbed === 1 ? 'posição' : 'posições'}!</p>}
+          {myStreak >= 2 && good && <p className="font-display text-neon-orange text-sm mt-1">🔥 {myStreak} acertos seguidos</p>}
+        </motion.div>
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-          className="text-white/50 text-lg mb-4 font-display">A resposta era...</motion.p>
+          className="text-white/50 text-lg mb-2 font-display">A resposta era...</motion.p>
         <motion.div initial={{ scale: 0, rotate: -180 }} animate={{ scale: 1, rotate: 0 }}
           transition={{ type: 'spring', stiffness: 200, damping: 15 }}
-          className="text-7xl mb-4">{correctFlag}</motion.div>
-        <motion.h2 initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.3 }}
-          className="font-display text-4xl font-bold text-white mb-4">{correctAnswer}</motion.h2>
+          className="text-6xl mb-2">{correctFlag}</motion.div>
+        {currentRound?.type !== 'estimate' && (
+          <motion.h2 initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.3 }}
+            className="font-display text-4xl font-bold text-white mb-4 text-center">{correctAnswer}</motion.h2>
+        )}
+        {highlights?.estimate && <div className="w-full mb-3"><EstimateReveal h={highlights} tv={false} meId={state.playerId} /></div>}
+        {highlights?.scratch && me?.scratchPct != null && myAnswerCorrect && (
+          <p className="font-display text-center text-white/80 mb-3">🪙 Você raspou {me.scratchPct}% da foto</p>
+        )}
         {highlights?.map && (() => {
           const mine = highlights.map!.guesses.find(g => g.playerId === state.playerId);
           return (
@@ -650,20 +727,7 @@ export default function PlayerPage() {
         })()}
         {highlights?.teams && <div className="w-full mb-3"><TeamBars h={highlights} tv={false} /></div>}
         {highlights?.duel && <div className="mb-3"><DuelResult h={highlights} tv={false} /></div>}
-        {myScoreChange && (
-          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.5, type: 'spring' }}
-            className={`text-center py-4 px-8 rounded-2xl ${
-              myScoreChange.delta >= 0 ? 'bg-neon-green/20' : 'bg-neon-pink/20'
-            }`}>
-            <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.7 }}
-              className={`font-display text-5xl font-bold ${
-                myScoreChange.delta >= 0 ? 'text-neon-green' : 'text-neon-pink'
-              }`}>
-              {myScoreChange.delta >= 0 ? '+' : ''}{myScoreChange.delta}
-            </motion.p>
-            <p className="text-white/50 text-sm mt-1">Total: {myScoreChange.total}</p>
-          </motion.div>
-        )}
+        {myScoreChange && <p className="text-white/50 text-sm">Total: <b className="text-white">{myScoreChange.total}</b> pontos</p>}
         <div className="mt-4 w-full"><Explanation round={currentRound} tv={false} /></div>
         <ReactionBar onReact={react} />
       </motion.div>
@@ -839,7 +903,7 @@ export default function PlayerPage() {
         </motion.p>
         <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.6 }}
           className="w-full aspect-video rounded-2xl overflow-hidden mb-6 relative z-10 shadow-xl">
-          <img src="/img/prank-underwater.png" alt="Final Round" className="w-full h-full object-cover" />
+          <img src="/img/prank-underwater.webp" alt="Final Round" className="w-full h-full object-cover" />
         </motion.div>
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.8 }}
           className="text-white/80 text-lg relative z-10 font-display text-center">
@@ -855,6 +919,7 @@ export default function PlayerPage() {
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
         className="w-full h-full flex flex-col items-center justify-center p-6">
+        {myFinalRank && myFinalRank.position <= 3 && <Confetti count={90} duration={4} />}
         {champion && (
           <>
             <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }}

@@ -26,7 +26,7 @@ Um mini game interativo inspirado no GeoGuessr para apresentações e noites de 
 
 Pensado para uma noite de ~45 min: **palestra (~20 min) + jogo (~25 min)**.
 
-- **20 rodadas**: 5 de **aquecimento** (uma no fim de cada ato da palestra) + 15 do **Grande Jogo**.
+- **20 rodadas** (hoje 23, veja v2.1): 5 de **aquecimento** (uma no fim de cada ato da palestra) + 15 do **Grande Jogo**.
 - **Rodadas novas**:
   - 📍 **Mapa**: toque no mapa-múndi. Pontos por distância, com mapa de todos os palpites na TV
   - 🔍 **Zoom revelação**: a foto começa colada num detalhe e vai abrindo
@@ -40,6 +40,24 @@ Pensado para uma noite de ~45 min: **palestra (~20 min) + jogo (~25 min)**.
 - **Modo apresentação**: `/#/tv?host=1` cria a sala e a própria TV vira o host. Enter/→/espaço avançam; Shift+R reinicia.
   O deck reveal.js embute essa página e manda os comandos por `postMessage`. Recarregar a página volta para a mesma sala.
 - O host pode ficar até 45 min desconectado sem a sala ser apagada (antes eram 30 s).
+
+### v2.1: fluidez e rodadas novas
+
+- **Agora são 23 rodadas** (5 de aquecimento + 18 do Grande Jogo), com 3 tipos novos:
+  - 👓 **Fora de foco**: a foto começa embaçada e vai entrando em foco
+  - 🪙 **Raspadinha**: cada um raspa a foto no celular; quem raspar menos e acertar ganha bônus (até +400)
+  - 📏 **Chutômetro**: chute um número no controle deslizante; pontos pela distância, régua com todos os chutes na TV
+- **Zoom e desfoque animados a cada quadro** (relógio local ancorado no início da rodada), iguais na TV, no painel do
+  host e no celular. Antes, o painel do host mostrava a foto inteira direto.
+- **Contagem 3 · 2 · 1 em 3 s cravados** (antes havia 1 s parado no começo e um "0" extra), com "VAI!" na largada.
+- **Fotos em WebP** (53 MB → 5 MB) e pré-carregadas na introdução da rodada: nada de foto "chegando" atrasada.
+- **Interface**: cronômetro em anel, botões coloridos com forma (▲◆●■), tela de resultado no celular
+  (acertou/errou, pontos subindo, "subiu X posições", vibração), confete, ranking com +pontos da rodada,
+  quem já respondeu aparecendo na TV, foto completa na revelação.
+- **Emojis**: fonte Noto Color Emoji em todo lugar (no Windows as bandeiras viravam letras) e emojis animados
+  na TV (ícones das rodadas, avatares, reações, pódio).
+- **Sons na TV** (Web Audio, sem arquivos): contagem, tique dos últimos 5 s, respostas chegando, revelação, fanfarra.
+  Tecla `M` liga/desliga (no deck também).
 
 Para editar rodadas: `server/src/rounds.ts`. Créditos das fotos: `client/public/img/CREDITOS.md`.
 

@@ -12,6 +12,10 @@ export interface Player {
   sessionToken?: string;
   team: TeamId;
   bet: number | null;
+  /** raspadinha: % da foto que o jogador raspou antes de responder */
+  scratchPct: number | null;
+  /** chutômetro: valor chutado */
+  estimate: number | null;
   stats: PlayerStats;
 }
 
@@ -55,7 +59,10 @@ export type RoundType =
   | 'map'
   | 'bet'
   | 'teams'
-  | 'duel';
+  | 'duel'
+  | 'blur'
+  | 'scratch'
+  | 'estimate';
 
 export interface MultiQuestionItem {
   question: string;
@@ -93,6 +100,8 @@ export interface RoundConfig {
   zoom?: { x: number; y: number; from: number };
   /** map: local correto (secreto até a revelação). */
   target?: LatLon;
+  /** estimate: faixa do controle deslizante; a resposta fica em correctAnswer (número). */
+  estimate?: { min: number; max: number; step: number; unit: string; question: string };
   /** duel: preenchido pelo servidor na introdução da rodada (os 2 primeiros). */
   duelists?: Array<{ id: string; name: string; avatar: string }>;
 }
@@ -114,6 +123,14 @@ export interface RoundHighlights {
   teams?: { red: { correct: number; total: number; pct: number }; blue: { correct: number; total: number; pct: number }; winner: TeamId | 'tie' | null; bonus: number };
   duel?: { winner: { name: string; avatar: string } | null; predictorsRight: number };
   bets?: Array<{ name: string; avatar: string; stake: number; won: boolean }>;
+  scratch?: { avgPct: number; best: { name: string; avatar: string; pct: number } | null };
+  estimate?: {
+    answer: number;
+    unit: string;
+    min: number;
+    max: number;
+    guesses: Array<{ playerId: string; name: string; avatar: string; value: number; points: number }>;
+  };
 }
 
 export interface Award {
@@ -203,7 +220,7 @@ export interface ServerToClientEvents {
   'game:phaseChange': (phase: GamePhase) => void;
   'game:countdown': (count: number) => void;
   'game:roundIntro': (round: RoundConfig, roundIndex: number) => void;
-  'game:roundStart': (round: RoundConfig, timeLimit: number) => void;
+  'game:roundStart': (round: RoundConfig, timeLimit: number, elapsedMs?: number) => void;
   'game:timer': (timeRemaining: number) => void;
   'game:roundEnd': (answers: Array<{ playerId: string; answer: string; correct: boolean }>) => void;
   'game:reveal': (correctAnswer: string, correctFlag: string) => void;

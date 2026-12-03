@@ -11,6 +11,8 @@ export interface Player {
   hasShield: boolean;
   team: TeamId;
   bet: number | null;
+  scratchPct?: number | null;
+  estimate?: number | null;
 }
 
 export type TeamId = 'red' | 'blue';
@@ -43,7 +45,10 @@ export type RoundType =
   | 'map'
   | 'bet'
   | 'teams'
-  | 'duel';
+  | 'duel'
+  | 'blur'
+  | 'scratch'
+  | 'estimate';
 
 export interface MultiQuestionItem {
   question: string;
@@ -76,11 +81,14 @@ export interface RoundConfig {
   credit?: string;
   zoom?: { x: number; y: number; from: number };
   target?: LatLon;
+  estimate?: { min: number; max: number; step: number; unit: string; question: string };
   duelists?: Array<{ id: string; name: string; avatar: string }>;
 }
 
 export const BET_STAKES = [100, 300, 500] as const;
 export const REACTIONS = ['😂', '🔥', '😱', '👏', '🤡', '🧠', '🇧🇷', '💀'] as const;
+
+export const AVATARS = ['🦊', '🐼', '🐸', '🦁', '🐙', '🦄', '🐵', '🐧', '🦖', '🐨', '🐯', '🦉', '🌵', '🍕', '👽', '🤖', '👻', '🎃', '🧙', '🥷', '🧑\u200d🚀', '🕵️', '🌍', '🔥'] as const;
 
 export interface RoundHighlights {
   roundType: RoundType;
@@ -96,6 +104,14 @@ export interface RoundHighlights {
   teams?: { red: { correct: number; total: number; pct: number }; blue: { correct: number; total: number; pct: number }; winner: TeamId | 'tie' | null; bonus: number };
   duel?: { winner: { name: string; avatar: string } | null; predictorsRight: number };
   bets?: Array<{ name: string; avatar: string; stake: number; won: boolean }>;
+  scratch?: { avgPct: number; best: { name: string; avatar: string; pct: number } | null };
+  estimate?: {
+    answer: number;
+    unit: string;
+    min: number;
+    max: number;
+    guesses: Array<{ playerId: string; name: string; avatar: string; value: number; points: number }>;
+  };
 }
 
 export interface Award {

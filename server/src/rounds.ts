@@ -4,7 +4,7 @@ import { RoundConfig } from './types';
  * GeoGuessNight — ordem das rodadas
  *
  * As 5 primeiras são o AQUECIMENTO: cada uma fecha um ato da palestra (o slide
- * "AO VIVO" do deck mostra a TV do jogo). Depois vem O GRANDE JOGO (15 rodadas).
+ * "AO VIVO" do deck mostra a TV do jogo). Depois vem O GRANDE JOGO (18 rodadas).
  * Se mudar a ordem aqui, ajuste os slides ao vivo do deck (geoguessnight-presentation).
  *
  * Fotos: as de Street View são capturas do autor; as do Wikimedia Commons têm o
@@ -25,7 +25,7 @@ export const GAME_ROUNDS: RoundConfig[] = [
     title: '🌍 ONDE ESTAMOS?',
     subtitle: 'Aquecimento 1 · pense como um pro',
     rules: 'Combine pelo menos 3 pistas antes de responder. Vale ponto!',
-    image: '/img/round-03-japan.png',
+    image: '/img/round-03-japan.webp',
     correctAnswer: 'Japão',
     correctFlag: '🇯🇵',
     options: [
@@ -48,7 +48,7 @@ export const GAME_ROUNDS: RoundConfig[] = [
     title: '🚗 ESQUERDA OU DIREITA?',
     subtitle: 'Aquecimento 2 · mão de direção',
     rules: 'Neste lugar, os carros andam de que lado da rua?',
-    image: '/img/round-04-uk.png',
+    image: '/img/round-04-uk.webp',
     correctAnswer: 'Esquerda',
     correctFlag: '⬅️',
     options: [
@@ -116,7 +116,7 @@ export const GAME_ROUNDS: RoundConfig[] = [
     title: '📍 CLIQUE NO MAPA!',
     subtitle: 'Aquecimento 5 · o modo de verdade',
     rules: 'Toque no mapa onde você acha que é e confirme. Quanto mais perto, mais pontos!',
-    image: '/img/round-14-usa.png',
+    image: '/img/round-14-usa.webp',
     correctAnswer: 'Nevada, EUA',
     correctFlag: '🇺🇸',
     target: { lat: 36.05, lon: -115.6 },
@@ -135,7 +135,7 @@ export const GAME_ROUNDS: RoundConfig[] = [
     title: '🌍 ONDE ESTAMOS?',
     subtitle: 'Começando leve',
     rules: 'Olhe a imagem e escolha o país correto.',
-    image: '/img/round-01-ny.png',
+    image: '/img/round-01-ny.webp',
     correctAnswer: 'EUA',
     correctFlag: '🇺🇸',
     options: [
@@ -157,7 +157,7 @@ export const GAME_ROUNDS: RoundConfig[] = [
     title: '🔍 ZOOM REVELAÇÃO',
     subtitle: 'A imagem começa colada no detalhe',
     rules: 'A foto vai se abrindo aos poucos. Quem acerta mais cedo ganha mais!',
-    image: '/img/round-06-canada.png',
+    image: '/img/round-06-canada.webp',
     zoom: { x: 0.92, y: 0.5, from: 5 },
     correctAnswer: 'Canadá',
     correctFlag: '🇨🇦',
@@ -180,7 +180,7 @@ export const GAME_ROUNDS: RoundConfig[] = [
     title: '👥 BATALHA DE TIMES',
     subtitle: '🔴 Vermelho × 🔵 Azul',
     rules: 'O time com mais acertos (em %) leva bônus para TODOS os membros. Discutam com o seu time!',
-    image: '/img/round-07-romania.png',
+    image: '/img/round-07-romania.webp',
     correctAnswer: 'Romênia',
     correctFlag: '🇷🇴',
     options: [
@@ -220,7 +220,7 @@ export const GAME_ROUNDS: RoundConfig[] = [
     title: '⚡ RUSH!',
     subtitle: '8 segundos de imagem',
     rules: 'Olhe rápido! A imagem vai sumir. Identifique o país!',
-    image: '/img/round-08-south-africa.png',
+    image: '/img/round-08-south-africa.webp',
     correctAnswer: 'África do Sul',
     correctFlag: '🇿🇦',
     options: [
@@ -236,6 +236,29 @@ export const GAME_ROUNDS: RoundConfig[] = [
     scoringRule: { type: 'speed' },
   },
 
+
+  {
+    id: 51,
+    stage: MAIN,
+    type: 'blur',
+    title: '👓 FORA DE FOCO',
+    subtitle: 'A foto começa embaçada',
+    rules: 'A imagem vai entrando em foco aos poucos. Só pelas cores já dá para arriscar? Quem acerta cedo ganha mais!',
+    image: '/img/round-blur-greece.webp',
+    credit: 'Foto: George M. Groutas · CC BY 2.0 · Wikimedia Commons',
+    correctAnswer: 'Grécia',
+    correctFlag: '🇬🇷',
+    options: [
+      { label: 'Grécia', flag: '🇬🇷' },
+      { label: 'Itália', flag: '🇮🇹' },
+      { label: 'Turquia', flag: '🇹🇷' },
+      { label: 'Espanha', flag: '🇪🇸' },
+    ],
+    explanation: 'Branco e azul sobre o mar: igreja ortodoxa de cúpula azul em Oia, Santorini. As mesmas cores da bandeira grega, e dá para ver isso até com a foto toda embaçada.',
+    timeLimit: 25,
+    multiplier: 2,
+    scoringRule: { type: 'speed' },
+  },
   {
     id: 6,
     stage: MAIN,
@@ -243,14 +266,14 @@ export const GAME_ROUNDS: RoundConfig[] = [
     title: '🧩 QUAL NÃO PERTENCE?',
     subtitle: 'Encontre o intruso',
     rules: '3 imagens são da Ásia e 1 é da Europa. Toque na intrusa!',
-    image: '/img/round-05-korea.png',
+    image: '/img/round-05-korea.webp',
     correctAnswer: 'França',
     correctFlag: '🇫🇷',
     intruderImages: [
-      { country: 'Coreia do Sul', image: '/img/round-05-korea.png' },
-      { country: 'Taiwan', image: '/img/round-05-taiwan.png' },
-      { country: 'Tailândia', image: '/img/round-05-thailand.png' },
-      { country: 'França', image: '/img/round-05-france.png' },
+      { country: 'Coreia do Sul', image: '/img/round-05-korea.webp' },
+      { country: 'Taiwan', image: '/img/round-05-taiwan.webp' },
+      { country: 'Tailândia', image: '/img/round-05-thailand.webp' },
+      { country: 'França', image: '/img/round-05-france.webp' },
     ],
     explanation: 'Nome de rua "Rue..." pintado no chão e os balizadores (potelets) na calçada: França. As outras três são Coreia, Taiwan e Tailândia.',
     timeLimit: 30,
@@ -265,7 +288,7 @@ export const GAME_ROUNDS: RoundConfig[] = [
     title: '🎰 APOSTA',
     subtitle: 'Quanto você confia em você?',
     rules: 'Escolha quanto apostar e depois a resposta. Acertou: ganha 2× a aposta. Errou: perde a aposta.',
-    image: '/img/round-09-ireland.png',
+    image: '/img/round-09-ireland.webp',
     correctAnswer: 'Irlanda',
     correctFlag: '🇮🇪',
     options: [
@@ -280,6 +303,23 @@ export const GAME_ROUNDS: RoundConfig[] = [
     scoringRule: { type: 'betting' },
   },
 
+
+  {
+    id: 71,
+    stage: MAIN,
+    type: 'estimate',
+    title: '📏 CHUTÔMETRO',
+    subtitle: 'Quem chega mais perto?',
+    rules: 'Arraste o controle e chute um número. Não precisa acertar: quanto mais perto, mais pontos.',
+    image: '/img/world-map.svg',
+    estimate: { min: 0, max: 12000, step: 50, unit: 'km', question: 'Quantos km, em linha reta, de Mossoró até Lisboa?' },
+    correctAnswer: '5680',
+    correctFlag: '🇵🇹',
+    explanation: 'Uns 5.700 km. E tem mais: Mossoró fica a ~3.100 km de Dakar, no Senegal, praticamente a mesma distância até Porto Alegre. O Nordeste é a "esquina" do Brasil mais perto da África e da Europa.',
+    timeLimit: 25,
+    multiplier: 2,
+    scoringRule: { type: 'speed' },
+  },
   {
     id: 8,
     stage: MAIN,
@@ -287,7 +327,7 @@ export const GAME_ROUNDS: RoundConfig[] = [
     title: '🗺️ ARMADILHA NO MAPA',
     subtitle: 'Espanha... será?',
     rules: 'Toque no mapa onde fica essa estrada. Atenção aos detalhes!',
-    image: '/img/round-12-spain.png',
+    image: '/img/round-12-spain.webp',
     correctAnswer: 'Gran Canaria, Espanha',
     correctFlag: '🇪🇸',
     target: { lat: 27.77, lon: -15.7 },
@@ -304,7 +344,7 @@ export const GAME_ROUNDS: RoundConfig[] = [
     title: '🗳️ SABEDORIA DA MULTIDÃO',
     subtitle: 'Vote, veja a sala e vote de novo',
     rules: 'Primeiro todo mundo vota. A TV mostra o resultado. Depois vocês votam de novo: seguir a maioria ou não?',
-    image: '/img/round-11-belgium.png',
+    image: '/img/round-11-belgium.webp',
     correctAnswer: 'Bélgica',
     correctFlag: '🇧🇪',
     consensusOptions: [
@@ -326,7 +366,7 @@ export const GAME_ROUNDS: RoundConfig[] = [
     title: '🗣️ QUAL O IDIOMA OFICIAL?',
     subtitle: 'Cultura e geografia linguística',
     rules: 'Qual é o idioma oficial falado neste lugar histórico?',
-    image: '/img/round-10-red-square.png',
+    image: '/img/round-10-red-square.webp',
     correctAnswer: 'Russo',
     correctFlag: '🇷🇺',
     options: [
@@ -348,7 +388,7 @@ export const GAME_ROUNDS: RoundConfig[] = [
     title: '🔍 ZOOM REVELAÇÃO',
     subtitle: 'Pedra antiga...',
     rules: 'A foto vai se abrindo. Que cidade é essa?',
-    image: '/img/round-02-roma.png',
+    image: '/img/round-02-roma.webp',
     zoom: { x: 0.55, y: 0.35, from: 6 },
     correctAnswer: 'Roma',
     correctFlag: '🇮🇹',
@@ -364,6 +404,29 @@ export const GAME_ROUNDS: RoundConfig[] = [
     scoringRule: { type: 'speed' },
   },
 
+
+  {
+    id: 111,
+    stage: MAIN,
+    type: 'scratch',
+    title: '🪙 RASPADINHA',
+    subtitle: 'Raspe só o necessário',
+    rules: 'Raspe a foto no celular com o dedo. Quanto MENOS você raspar antes de acertar, maior o bônus!',
+    image: '/img/round-scratch-netherlands.webp',
+    credit: 'Foto: Nan Palmero · CC BY 2.0 · Wikimedia Commons',
+    correctAnswer: 'Holanda',
+    correctFlag: '🇳🇱',
+    options: [
+      { label: 'Holanda', flag: '🇳🇱' },
+      { label: 'Bélgica', flag: '🇧🇪' },
+      { label: 'Dinamarca', flag: '🇩🇰' },
+      { label: 'Alemanha', flag: '🇩🇪' },
+    ],
+    explanation: 'Casas de tijolo estreitas com frontão em degrau, um canal logo atrás e um mar de bicicletas: Amsterdã. Na Holanda há mais bicicletas do que gente.',
+    timeLimit: 30,
+    multiplier: 2,
+    scoringRule: { type: 'speed' },
+  },
   {
     id: 12,
     stage: MAIN,
@@ -371,7 +434,7 @@ export const GAME_ROUNDS: RoundConfig[] = [
     title: '🧠 CONFIE OU MUDE',
     subtitle: 'Você tem certeza?',
     rules: 'Escolha sua resposta. Depois decide: manter ou trocar? Trocar custa -100 pontos!',
-    image: '/img/round-13-singapore.png',
+    image: '/img/round-13-singapore.webp',
     correctAnswer: 'Singapura',
     correctFlag: '🇸🇬',
     options: [
@@ -394,7 +457,7 @@ export const GAME_ROUNDS: RoundConfig[] = [
     title: '🌊 RODADA FINAL!',
     subtitle: 'Última chance de virar o jogo!',
     rules: 'Prepare-se para a rodada decisiva!',
-    image: '/img/prank-underwater.png',
+    image: '/img/prank-underwater.webp',
     correctAnswer: '',
     correctFlag: '',
     options: [],
@@ -434,7 +497,7 @@ export const GAME_ROUNDS: RoundConfig[] = [
     title: '🎯 FINAL BOSS',
     subtitle: 'A verdadeira rodada decisiva, no mapa',
     rules: 'Pontos triplos! Toque no mapa o mais perto possível.',
-    image: '/img/round-15-australia.png',
+    image: '/img/round-15-australia.webp',
     correctAnswer: 'Sydney, Austrália',
     correctFlag: '🇦🇺',
     target: { lat: -33.8523, lon: 151.2108 },

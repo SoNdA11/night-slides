@@ -10,7 +10,7 @@ export function RoundStats({ h, tv = true }: { h: RoundHighlights; tv?: boolean 
   const pct = h.answered ? Math.round((h.correctCount / h.answered) * 100) : 0;
   return (
     <div className={`flex flex-wrap justify-center gap-3 ${tv ? 'text-2xl' : 'text-sm'}`}>
-      {h.roundType !== 'map' && h.roundType !== 'duel' && (
+      {h.roundType !== 'map' && h.roundType !== 'duel' && h.roundType !== 'estimate' && (
         <span className="glass rounded-2xl px-4 py-2 font-display">
           🎯 <b className="text-neon-green">{pct}%</b> da sala acertou
         </span>
